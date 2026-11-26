@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { currentUser, localAuth } from '../../../fixtures/gitee.ts'
+import { TOPIC_TAGS_EDITOR_MODULE } from '../../support/modules.ts'
 import { expect, test } from '../../support/test.ts'
 
 async function holdModule(page: Page, module: string): Promise<() => void> {
@@ -126,7 +127,7 @@ test('tag editor displays loading feedback and can be canceled before its module
     await page.goto('feedback')
     await expect(page.locator('.forum-topic-item').first()).toBeVisible({ timeout: 30_000 })
     await page.evaluate(`(async () => {
-      const { useTopicTagsEditor } = await import('/forum/composables/state/useTopicTagsEditor.ts')
+      const { useTopicTagsEditor } = await import(${JSON.stringify(TOPIC_TAGS_EDITOR_MODULE)})
       useTopicTagsEditor().openTopicTagsEditorDialog({ id: '123', type: 'FEAT', tags: [] })
     })()`)
     const loading = page.getByRole('dialog', { name: '加载中', exact: true })
@@ -135,7 +136,7 @@ test('tag editor displays loading feedback and can be canceled before its module
     await expect(loading).toHaveCount(0)
     release()
     await page.evaluate(`(async () => {
-      const { useTopicTagsEditor } = await import('/forum/composables/state/useTopicTagsEditor.ts')
+      const { useTopicTagsEditor } = await import(${JSON.stringify(TOPIC_TAGS_EDITOR_MODULE)})
       useTopicTagsEditor().openTopicTagsEditorDialog({ id: '123', type: 'FEAT', tags: [] })
     })()`)
     await expect(page.getByRole('dialog', { name: '编辑反馈标签（#123）' })).toBeVisible()

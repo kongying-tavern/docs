@@ -25,5 +25,7 @@ exclude = [
   '^https://tongji\.baidu\.com/.*',
   '^https://(?:www\.|space\.)?bilibili\.com/?.*',
   '^https://(?:upload-bbs\.)?miyoushe\.com/.*',
+  '^https://www\.reddit\.com/$',
+  '^https://www\.reddit\.com/r/Genshin_Impact/comments/12znlyd/the_best_underground_map_kongying_tavern_x_teyvat/$',
   '^mailto:[^@]+@(.*\.)?yuanshen\.site',
 ]

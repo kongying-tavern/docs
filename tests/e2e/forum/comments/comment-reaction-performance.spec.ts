@@ -1,10 +1,10 @@
-import { fileURLToPath } from 'node:url'
+import { sourceModuleUrl } from '../../support/modules.ts'
 import { expect, test } from '../../support/test.ts'
 
 test('offscreen cached comment counts do not initialize character measurements', { tag: '@source' }, async ({ page, forum }) => {
   await page.goto('feedback')
   await expect(page.locator('.forum-topic-item')).toHaveCount(1, { timeout: 30_000 })
-  const moduleUrl = `/@fs/${fileURLToPath(new URL('../../support/reaction-cache-probe.ts', import.meta.url)).replaceAll('\\', '/')}`
+  const moduleUrl = sourceModuleUrl('tests/e2e/support/reaction-cache-probe.ts')
   await page.evaluate(async (url) => {
     const { mountReactionCacheProbe } = await import(url)
     const probe = await mountReactionCacheProbe()

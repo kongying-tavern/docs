@@ -12,7 +12,7 @@ wip: true
 ::Card
 ---
 title: 维系天理
-link: https://www.weixitianlizhi.ren/
-logo: https://www.weixitianlizhi.ren/images/hero_tianli.png
+link: https://www.weixitianli.com/
+logo: https://www.weixitianli.com/images/logo.png
 ---
 ::

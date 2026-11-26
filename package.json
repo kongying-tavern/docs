@@ -52,7 +52,7 @@
     "test:forum:ui:list": "playwright test --config tests/e2e/playwright.config.ts --list",
     "test:forum:ui:production": "FORUM_E2E_PREVIEW=true FORUM_E2E_PREVIEW_DIR=.vitepress/cache/forum-ui-build playwright test --config tests/e2e/playwright.config.ts --grep-invert @source",
     "test:forum:ui:source": "playwright test --config tests/e2e/playwright.config.ts --grep @source",
-    "test:theme:ui": "node --test tests/harness/theme/swipe-actions/browser.test.mjs tests/harness/theme/keyboard-shortcut/browser.test.mjs",
+    "test:theme:ui": "node --test --test-concurrency=1 tests/harness/theme/swipe-actions/browser.test.mjs tests/harness/theme/keyboard-shortcut/browser.test.mjs",
     "commit": "git-cz",
     "lunaria:build": "lunaria build",
     "lunaria:preview": "lunaria preview",

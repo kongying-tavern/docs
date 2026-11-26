@@ -16,7 +16,7 @@ for (const { width, query } of cases) {
     }
     await page.setViewportSize({ width, height: 900 })
     try {
-      await page.goto(`feedback/@alice${query ? `?q=${query}` : ''}`)
+      await page.goto(`feedback/@alice${query ? `?q=${query}` : ''}`, { waitUntil: 'commit' })
       const skeleton = page.locator('[data-forum-user-profile-skeleton]')
       await expect(skeleton).toBeVisible({ timeout: 30_000 })
       // Wait for the page module; its fallback uses the same header skeleton.

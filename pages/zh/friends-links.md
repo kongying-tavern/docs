@@ -81,7 +81,7 @@ theme: medium
 ::Card
 ---
 title: 椰羊
-link: https://cocogoat.work/
+link: https://github.com/YuehaiTeam/cocogoat
 logo: https://gi.cocogoat.cn/static/favicon.ico
 desc: 纯网页圣遗物管理，成就扫描
 theme: medium
