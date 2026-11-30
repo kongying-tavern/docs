@@ -10,6 +10,18 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=1&title=位置追踪�
 > 位置追踪测试群：870585305
 > 不定期发布测试版本，新功能和 bug 修复会第一时间发布出来测试
 
+::: timeline Beta-7.2.2
+
+* 针对独占全屏非满屏的情况，添加自动裁剪黑边功能
+  * 目前仅适配了黑边，其他边缘暂未适配
+* 针对2K及以上屏幕使用手柄，调整小地图区域的缩放算法，以提高手柄模式下的匹配精度，尽可能接近键鼠匹配效果
+  * 游戏分辨率低于2304 x 1296将会回退到旧算法，精度与旧算法相同键鼠略低
+* 修复追踪模块DLL错误导出Faiss符号的问题
+* 设计了一套新的特征点缓存压缩算法，压缩特征点缓存大小（286.08MB->115.49MB）
+  * 格式不兼容，新版本会自动删除`cvAutoTrack_Cache.xml`和`cvAutoTrack_Cache.faiss`，新缓存格式为`cvAutoTrack_Cache.zstd`
+
+:::
+
 ::: timeline Beta-7.2.1
 
 * 对 dependents.json.md5 下载做校验，防止下载到非 MD5 内容导致热更新失败
