@@ -15,6 +15,10 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=3&title=位置追踪%
 
 ::: timeline Beta 7.0.2：2026-08-16
 
+## 2026-12-13
+
+* 修复千壑沙地地下层级歪斜问题
+
 ## 2026-11-21
 
 * 修复如翼之峰翅膀无法追踪问题
