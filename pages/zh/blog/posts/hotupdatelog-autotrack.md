@@ -13,7 +13,7 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=3&title=位置追踪%
 
 ::: timeline 2026-12-16
 
-* 添加cvat_opencv.dll（opencv最小依赖）的热更新支持
+* 添加 cvat_opencv.dll (opencv 最小依赖) 的热更新支持
 
 :::
 
