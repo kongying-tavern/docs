@@ -10,6 +10,15 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=1&title=位置追踪�
 > 位置追踪测试群：870585305
 > 不定期发布测试版本，新功能和 bug 修复会第一时间发布出来测试
 
+::: timeline Beta-7.3.1
+
+* 依赖最小化改造 (cvAutotrack.dll 58.1MB->4.60MB)，追踪模块包体更小，更容易更新
+* opencv 依赖动态化且最小化裁剪 (cvat_opencv.dll 4.92MB)，目前进入热更新资源，只需要下载一次就可以使用
+* HNSW 更换更轻量的 USearch 实现，对低性能设备更友好
+* HNSW 实现剪枝，进一步减小缓存大小 (115.49MB->83.26MB)
+
+:::
+
 ::: timeline Beta-7.2.3
 
 * 7.2.2 的自动裁剪黑边的修复
