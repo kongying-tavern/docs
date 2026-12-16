@@ -37,7 +37,7 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=3&title=位置追踪%
 
 :::
 
-::: timeline 2026-11-4
+::: timeline 2026-11-04
 
 * 适配原神 7.2 **至冬 2 (包括新基捷城，如翼之峰等)** 的追踪
 * 修复**悲悼的圣所**缩放比例
@@ -45,23 +45,25 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=3&title=位置追踪%
 
 :::
 
-::: timeline 2026-8-16
+::: timeline 2026-08-16
 
 * 修正至冬 1 追踪的缩放问题
 
-::: timeline 2026-8-14
+:::
+
+::: timeline 2026-08-14
 
 * 适配原神 7.0 **至冬 1 (包括永凝冻土，古兽冰原等)** 的追踪
 
 :::
 
-::: timeline 2026-7-12
+::: timeline 2026-07-12
 
 * 修复霜月因为坐标缩放系数错误导致的严重偏移问题
 
 :::
 
-::: timeline 2026-7-11
+::: timeline 2026-07-11
 
 * 适配原神 6.7 **杜兰纳深坑**和**霜月**的追踪
 
