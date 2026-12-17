@@ -26,12 +26,15 @@ VitePress 从 `pages/{en,zh,ja}` 读取本地化 Markdown 与路由定义，从 
 | --- | --- |
 | `src/features` | 页面实现 |
 | `src/components` | 可复用的 Vue 组件 |
-| `src/forum` | 反馈论坛的 UI、composables、API providers、services 和 state |
-| `src` 下对应目录 | 共享的 composables、services 和 utilities |
+| `src/forum` | 反馈论坛的 UI、hooks（`hooks/{auth,data,state,view}`）、命令辅助（`lib`）、纯函数（`utils`）、常量（`constants`）、跨层契约（`shared`）、API providers、services 和 state |
+| `src/hooks`、`src/utils`、`src/constants` | 共享 hooks、命令式工具、站点级常量 |
+| `src/services` | 跨模块复用的服务 |
 | `data/static` | 数据集，按 locale 分组 |
 | `data/loader` | 内容加载器 |
 | `.vitepress` | 站点外壳、主题与 VitePress 配置 |
 | `scripts` | 工具脚本 |
+
+组件内的 composables 放在所属 `components/**/composables` 目录，功能内的放在对应功能目录；可复用的测试数据放在 `tests/fixtures`，不放进生产 `src`。
 
 目录间的导入约束见[导入与路径](#导入与路径)。
 

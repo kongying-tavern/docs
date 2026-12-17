@@ -16,3 +16,5 @@ SEH = "SEH"
 canva = "canva"
 # Japanese proper name (e.g. "Kanbaru rin")
 rin = "rin"
+# ISO 15924 script code for Bengali
+Beng = "Beng"

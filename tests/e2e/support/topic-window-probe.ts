@@ -1,7 +1,7 @@
 import type { App } from 'vue'
 import type ForumAPI from '../../../src/forum/api/types.d.ts'
 import { createApp, h, nextTick, ref, shallowRef } from 'vue'
-import { useForumTopicWindow } from '../../../src/forum/composables/view/useForumTopicWindow.ts'
+import { useForumTopicWindow } from '../../../src/forum/hooks/view/useForumTopicWindow.ts'
 
 /** Exercise mode migration with controlled heights, without network or card setup costs. */
 export async function mountTopicWindowProbe(initialCount = 80) {

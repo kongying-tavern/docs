@@ -1,6 +1,6 @@
 import type { LocaleConfig, Router } from 'vitepress'
 import { markRaw } from 'vue'
-import { publishForumLocation } from '@/src/forum/composables/state/useForumRoute.ts'
+import { publishForumLocation } from '@/src/forum/hooks/state/useForumRoute.ts'
 import { transitionForumBlog, transitionForumRoute } from '@/src/forum/router/forumViewTransition.ts'
 import { canonicalizeForumLocation, forumRouteParams, parseForumLocation } from '@/src/forum/services/forumRoute.ts'
 import { AsyncForumRouteView } from './asyncForumRouteView.ts'

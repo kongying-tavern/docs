@@ -15,4 +15,4 @@ export async function warmModules(page: Page, ...specifiers: string[]): Promise<
 }
 
 export const TELEMETRY_TOAST_MODULE = sourceModuleUrl('src/services/telemetry/toast.ts')
-export const TOPIC_TAGS_EDITOR_MODULE = sourceModuleUrl('src/forum/composables/state/useTopicTagsEditor.ts')
+export const TOPIC_TAGS_EDITOR_MODULE = sourceModuleUrl('src/forum/hooks/state/useTopicTagsEditor.ts')
