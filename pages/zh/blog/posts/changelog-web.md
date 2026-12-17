@@ -29,6 +29,14 @@ cover: "https://genshin.og.interknot.site/apis/v1/og?cover=3&title=网页版%0A�
 
 <!-- more -->
 
+::: timeline 2026-12-17
+
+### {%= T_FEAT %}
+
+- 添加地址跳转到点位和坐标位置功能。
+
+:::
+
 ::: timeline 2026-08-28
 
 ### {%= T_BUG %}
