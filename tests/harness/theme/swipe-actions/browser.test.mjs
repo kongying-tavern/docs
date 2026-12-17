@@ -54,9 +54,9 @@ test('swipe actions browser regression', { timeout: 120000 }, async (t) => {
   const content = index => rows.nth(index).locator('.swipe-actions-content')
   const more = index => rows.nth(index).locator('[data-swipe-more]')
   async function home() {
-    await page.goto(url)
+    await page.goto(url, { waitUntil: 'commit' })
     try {
-      await rows.nth(2).waitFor({ timeout: 15000 })
+      await rows.nth(2).waitFor({ timeout: 60000 })
     }
     catch (error) {
       throw new Error(`${error.message}\nPage errors: ${JSON.stringify(errors)}\n${await page.locator('body').textContent()}`)

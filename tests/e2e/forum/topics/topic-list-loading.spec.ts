@@ -14,14 +14,13 @@ test('pending prefetch does not schedule another request after unmount @source',
   await page.goto('feedback')
   await expect(page.locator('.forum-topic-item')).toHaveCount(20, { timeout: 30_000 })
   const probeUrl = sourceModuleUrl('tests/e2e/support/list-prefetch-probe.ts')
-  const moduleUrl = sourceModuleUrl('src/forum/hooks/view/useForumListPrefetch.ts')
-  await page.evaluate(async ({ probeUrl, moduleUrl }) => {
+  await page.evaluate(async (probeUrl) => {
     const { mountListPrefetchProbe } = await import(/* @vite-ignore */ probeUrl)
-    const probe = await mountListPrefetchProbe(moduleUrl)
+    const probe = await mountListPrefetchProbe()
     Object.assign(window, { prefetchProbe: probe })
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
     probe.start()
-  }, { probeUrl, moduleUrl })
+  }, probeUrl)
   const calls = () => page.evaluate(() => (window as unknown as { prefetchProbe: { calls: () => number } }).prefetchProbe.calls())
   await expect.poll(calls).toBe(1)
   await page.evaluate(() => {

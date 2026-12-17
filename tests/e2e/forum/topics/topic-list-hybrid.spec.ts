@@ -14,11 +14,10 @@ async function openProbe(page: Page): Promise<void> {
   await page.goto('feedback')
   await expect(page.locator('.forum-topic-item').first()).toBeVisible({ timeout: 30_000 })
   const probeUrl = sourceModuleUrl('tests/e2e/support/topic-window-probe.ts')
-  const moduleUrl = sourceModuleUrl('src/forum/hooks/view/useForumTopicWindow.ts')
-  await page.evaluate(async ({ probeUrl, moduleUrl }) => {
+  await page.evaluate(async (probeUrl) => {
     const { mountTopicWindowProbe } = await import(/* @vite-ignore */ probeUrl)
-    Object.assign(window, { windowProbe: await mountTopicWindowProbe(moduleUrl) })
-  }, { probeUrl, moduleUrl })
+    Object.assign(window, { windowProbe: await mountTopicWindowProbe() })
+  }, probeUrl)
 }
 
 test('rich-card threshold preserves images, expansion, focus and append-only animation', async ({ page, scenario }) => {

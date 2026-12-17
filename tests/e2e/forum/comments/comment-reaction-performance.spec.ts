@@ -4,13 +4,12 @@ import { expect, test } from '../../support/test.ts'
 test('offscreen cached comment counts do not initialize character measurements', { tag: '@source' }, async ({ page, forum }) => {
   await page.goto('feedback')
   await expect(page.locator('.forum-topic-item')).toHaveCount(1, { timeout: 30_000 })
-  const probeUrl = sourceModuleUrl('tests/e2e/support/reaction-cache-probe.ts')
-  const componentUrl = sourceModuleUrl('src/forum/components/comment/ForumCommentReactionButtons.vue')
-  await page.evaluate(async ({ probeUrl, componentUrl }) => {
-    const { mountReactionCacheProbe } = await import(/* @vite-ignore */ probeUrl)
-    const probe = await mountReactionCacheProbe(componentUrl)
+  const moduleUrl = sourceModuleUrl('tests/e2e/support/reaction-cache-probe.ts')
+  await page.evaluate(async (url) => {
+    const { mountReactionCacheProbe } = await import(url)
+    const probe = await mountReactionCacheProbe()
     document.getElementById('reaction-cache-probe')!.addEventListener('show-second', () => probe.showSecond())
-  }, { probeUrl, componentUrl })
+  }, moduleUrl)
   const probe = page.locator('#reaction-cache-probe')
   await expect(probe.locator('[aria-live="polite"]')).toContainText('3')
   const before = forum.requests.filter(request => request.path === '/api/reactions').length

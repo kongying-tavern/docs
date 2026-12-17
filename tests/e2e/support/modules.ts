@@ -1,16 +1,18 @@
 import type { Page } from '@playwright/test'
+import { posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+const repoRoot = new URL('../../../', import.meta.url)
+
+export function sourceModuleUrl(path: string): string {
+  const filePath = fileURLToPath(new URL(path, repoRoot)).replaceAll('\\', '/')
+  return posix.join('/@fs', filePath)
+}
 
 /** Load source modules before starting controlled clocks and synchronous assertions. */
 export async function warmModules(page: Page, ...specifiers: string[]): Promise<void> {
   await page.evaluate(paths => Promise.all(paths.map(path => import(/* @vite-ignore */ path))), specifiers)
 }
 
-const repositoryRoot = new URL('../../../', import.meta.url)
-
-/** Resolve a repository-relative source file through Vite's filesystem URL. */
-export function sourceModuleUrl(path: string): string {
-  return `/@fs/${fileURLToPath(new URL(path.replace(/^\/+/u, ''), repositoryRoot)).replaceAll('\\', '/')}`
-}
-
 export const TELEMETRY_TOAST_MODULE = sourceModuleUrl('src/services/telemetry/toast.ts')
+export const TOPIC_TAGS_EDITOR_MODULE = sourceModuleUrl('src/forum/hooks/state/useTopicTagsEditor.ts')
