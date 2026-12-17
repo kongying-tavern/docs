@@ -5,7 +5,7 @@ import { Divider } from '@theme/components/ui/divider/index.ts'
 import { FluidHoverList } from '@theme/components/ui/fluid-hover/index.ts'
 import { Separator } from '@theme/components/ui/separator/index.ts'
 import { useMediaQuery } from '@vueuse/core'
-import { computed, nextTick, onActivated, onDeactivated, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUpdate, onDeactivated, onUpdated, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useForumListPrefetch } from '@/src/forum/hooks/view/useForumListPrefetch.ts'
 import { provideForumTopicPresentation } from '@/src/forum/hooks/view/useForumTopicPresentation.ts'
@@ -43,27 +43,189 @@ onActivated(() => active.value = true)
 const hasRenderedTopics = ref(props.data.length > 0)
 const leavingRows = ref(0)
 let pendingLeaves = 0
-const leavePositions = new WeakMap<Element, { top: number, left: number, width: number }>()
-function captureLeavingRows(ids: string[]): void {
-  if (windowed.value)
-    return
-  const root = listHost.value?.querySelector<HTMLElement>('.topic-list')
-  if (!root)
-    return
-  const remaining = new Set(ids)
-  const removed = [...root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]')]
-    .filter(row => !remaining.has(row.dataset.topicId!) && !leavePositions.has(row))
-  if (!removed.length)
-    return
-  // Batch reads before any leave hook takes a row out of normal flow.
-  const listHeight = root.offsetHeight
-  for (const row of removed)
-    leavePositions.set(row, { top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth })
-  root.style.minHeight = `${listHeight}px`
+
+interface RowRect {
+  top: number
+  left: number
 }
+
+interface DataChange {
+  nextIds: Set<string>
+  appended: boolean
+}
+
+interface PendingTransition {
+  modeChanged: boolean
+  suppressLeaves: boolean
+  oldRects: Map<string, RowRect>
+  appended: boolean
+}
+
+let dataChange: DataChange | undefined
+let pendingTransition: PendingTransition | undefined
+let leavePositions = new WeakMap<Element, { top: number, left: number, width: number }>()
+const activeLeaves = new Set<Element>()
+const leaveAnimations = new WeakMap<Element, Animation>()
+const moveAnimations = new WeakMap<Element, Animation>()
+const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+
+function reducedMotion(): boolean {
+  return document.documentElement.dataset.reducedMotion === 'true'
+}
+
+function playMotion(element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions, animations: WeakMap<Element, Animation>): void {
+  animations.get(element)?.cancel()
+  const animation = element.animate(keyframes, { ...options, fill: options.fill ?? 'backwards' })
+  animations.set(element, animation)
+  void animation.finished.catch(() => {}).finally(() => {
+    if (animations.get(element) === animation)
+      animations.delete(element)
+  })
+}
+
+function animateMoves(root: HTMLElement, transition: PendingTransition): void {
+  const elements = [...root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]')]
+  // Read every new position before starting any animation, so moves cannot
+  // interleave layout reads with style writes.
+  const nextRects = new Map<string, RowRect>()
+  for (const element of elements) {
+    const id = element.dataset.topicId!
+    const rect = element.getBoundingClientRect()
+    nextRects.set(id, { top: rect.top, left: rect.left })
+  }
+  const reduced = reducedMotion()
+  for (const [index, element] of elements.entries()) {
+    const id = element.dataset.topicId!
+    const previous = transition.oldRects.get(id)
+    const next = nextRects.get(id)!
+    if (previous) {
+      const dx = previous.left - next.left
+      const dy = previous.top - next.top
+      if (!reduced && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
+        playMotion(element, [
+          { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ], { duration: 420, easing: EASE }, moveAnimations)
+      }
+      continue
+    }
+    if (transition.appended)
+      continue
+    playMotion(element, reduced
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [{ opacity: 0, transform: 'translate3d(24px, 0, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], {
+      duration: reduced ? 120 : 280,
+      delay: Math.min(index, 5) * 24,
+      easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+    }, moveAnimations)
+  }
+}
+
+function animateModeChange(root: HTMLElement): void {
+  if (reducedMotion())
+    return
+  for (const [index, element] of [...root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]')].entries()) {
+    playMotion(element, [
+      { opacity: 0.65, transform: 'translate3d(0, 8px, 0)' },
+      { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+    ], {
+      duration: 220,
+      delay: Math.min(index, 5) * 12,
+      easing: EASE,
+    }, moveAnimations)
+  }
+}
+
+function finishReturnedLeaves(nextIds: Set<string>): void {
+  for (const element of [...activeLeaves]) {
+    const id = (element as HTMLElement).dataset.topicId
+    if (id && nextIds.has(id))
+      finishLeave(element)
+  }
+}
+
+function prepareTransition(): void {
+  const root = listHost.value?.querySelector<HTMLElement>('.topic-list')
+  if (!root) {
+    dataChange = undefined
+    return
+  }
+  const change = dataChange
+  dataChange = undefined
+  const modeChanged = root.dataset.windowed !== undefined
+    && (root.dataset.windowed === 'true') !== windowed.value
+  if (!change && !modeChanged)
+    return
+
+  if (change)
+    finishReturnedLeaves(change.nextIds)
+  // Unlike a virtual-to-full swap, an empty result has no entering rows to
+  // animate and must keep its height while the remaining rows fade in place.
+  const emptyListExit = root.dataset.windowed === 'true' && props.data.length === 0
+  const emptyModeExit = modeChanged && emptyListExit
+  if (modeChanged && !emptyModeExit) {
+    root.style.removeProperty('min-height')
+    leavePositions = new WeakMap()
+    pendingTransition = {
+      modeChanged: true,
+      suppressLeaves: true,
+      oldRects: new Map(),
+      appended: false,
+    }
+    return
+  }
+
+  const rootRect = root.getBoundingClientRect()
+  const oldRects = new Map<string, RowRect>()
+  const positions = new WeakMap<Element, { top: number, left: number, width: number }>()
+  let removed = 0
+  for (const row of root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]')) {
+    const id = row.dataset.topicId!
+    const rect = row.getBoundingClientRect()
+    oldRects.set(id, { top: rect.top, left: rect.left })
+    if (emptyModeExit || (change && !change.nextIds.has(id))) {
+      positions.set(row, {
+        top: rect.top - rootRect.top,
+        left: rect.left - rootRect.left,
+        width: rect.width,
+      })
+      removed++
+    }
+  }
+  leavePositions = positions
+  if (removed && (emptyListExit || !windowed.value))
+    root.style.minHeight = `${rootRect.height}px`
+  pendingTransition = {
+    modeChanged: false,
+    suppressLeaves: false,
+    oldRects,
+    appended: change?.appended ?? false,
+  }
+}
+
+onBeforeUpdate(prepareTransition)
+onUpdated(() => {
+  const root = listHost.value?.querySelector<HTMLElement>('.topic-list')
+  const transition = pendingTransition
+  pendingTransition = undefined
+  if (!root || !transition)
+    return
+  if (transition.modeChanged)
+    animateModeChange(root)
+  else
+    animateMoves(root, transition)
+})
+
 function beforeLeave(element: Element): void {
+  // The scroll placeholder leaves during mode switches but owns no topic-row
+  // height or position lifecycle.
+  if (!(element as HTMLElement).dataset.topicId)
+    return
+  if (activeLeaves.has(element))
+    return
+  activeLeaves.add(element)
   const position = leavePositions.get(element)
-  if (position) {
+  if (position && !pendingTransition?.suppressLeaves) {
     Object.assign((element as HTMLElement).style, {
       top: `${position.top}px`,
       left: `${position.left}px`,
@@ -76,15 +238,36 @@ function beforeLeave(element: Element): void {
   if (props.data.length === 0)
     leavingRows.value = pendingLeaves
 }
-function afterLeave(element: Element): void {
-  if (leavePositions.has(element)) {
-    leavePositions.delete(element)
-    if (!windowed.value) {
-      for (const property of ['top', 'left', 'width'])
-        (element as HTMLElement).style.removeProperty(property)
-    }
+
+function leaveRow(element: Element, done: () => void): void {
+  if (pendingTransition?.suppressLeaves || !leavePositions.has(element)) {
+    done()
+    return
   }
-  pendingLeaves--
+  const htmlElement = element as HTMLElement
+  htmlElement.classList.add('topic-list-leave-active')
+  const animation = htmlElement.animate([
+    { opacity: 1 },
+    { opacity: 0 },
+  ], {
+    duration: reducedMotion() ? 120 : 150,
+    easing: 'cubic-bezier(0.33, 1, 0.68, 1)',
+  })
+  leaveAnimations.set(element, animation)
+  void animation.finished.then(() => done(), () => {})
+}
+
+function finishLeave(element: Element): void {
+  leaveAnimations.get(element)?.cancel()
+  leaveAnimations.delete(element)
+  leavePositions.delete(element)
+  if (!activeLeaves.delete(element))
+    return
+  const htmlElement = element as HTMLElement
+  htmlElement.classList.remove('topic-list-leave-active')
+  for (const property of ['position', 'top', 'left', 'width', 'z-index'])
+    htmlElement.style.removeProperty(property)
+  pendingLeaves = Math.max(0, pendingLeaves - 1)
   if (leavingRows.value > 0)
     leavingRows.value = pendingLeaves
   if (pendingLeaves === 0)
@@ -104,7 +287,6 @@ function saveTranslation(id: string, snapshot: TopicTranslationSnapshot | undefi
     translations.delete(id)
 }
 watch(() => props.data.map(topic => topic.id), (ids, previousIds) => {
-  captureLeavingRows(ids)
   const current = new Set(ids)
   for (const id of translations.keys()) {
     if (!current.has(id))
@@ -113,6 +295,8 @@ watch(() => props.data.map(topic => topic.id), (ids, previousIds) => {
   const delays = new Map<string, number>()
   const previous = previousIds ?? []
   const appended = previous.length > 0 && ids.length > previous.length && previous.every((id, index) => ids[index] === id)
+  if (previousIds !== undefined)
+    dataChange = { nextIds: current, appended }
   if (appended) {
     for (const [index, id] of ids.slice(previous.length).entries())
       delays.set(id, Math.min(index, 5) * 80)
@@ -170,15 +354,16 @@ function openPreview(topic: ForumAPI.Topic, focusComment: boolean) {
         :ref="setRoot"
         v-memo="[rows, windowed, height, lastVisitedDividerIndex]"
         tag="ul"
-        :name="windowed ? '' : 'topic-list'"
-        :css="!windowed"
+        name="topic-list"
+        :css="false"
         class="topic-list"
         :style="height === undefined ? undefined : { height: `${height}px` }"
         :data-total-items="data.length"
         :data-windowed="windowed"
         @before-leave="beforeLeave"
-        @after-leave="afterLeave"
-        @leave-cancelled="afterLeave"
+        @leave="leaveRow"
+        @after-leave="finishLeave"
+        @leave-cancelled="finishLeave"
       >
         <li v-if="windowed" key="scroll-placeholder" class="topic-scroll-placeholder" aria-hidden="true">
           <ForumTopicListSkeletons viewport-only />
@@ -274,28 +459,6 @@ function openPreview(topic: ForumAPI.Topic, focusComment: boolean) {
   position: absolute;
   width: 100%;
   z-index: 1;
-  transition: opacity 150ms cubic-bezier(0.33, 1, 0.68, 1);
-}
-
-.topic-list-leave-to {
-  opacity: 0;
-}
-
-.topic-list-move {
-  transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html[data-reduced-motion='true'] .topic-list-leave-active {
-  transition: opacity 120ms ease;
-}
-
-html[data-reduced-motion='true'] .topic-list-move {
-  transition: none;
-}
-
-html[data-reduced-motion='true'] .topic-list-leave-to {
-  transform: none;
-  filter: none;
-  opacity: 0;
+  pointer-events: none;
 }
 </style>

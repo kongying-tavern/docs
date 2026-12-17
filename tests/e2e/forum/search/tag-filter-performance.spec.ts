@@ -27,11 +27,16 @@ test('tag filtering retains pending rows and animates the result without measuri
   await retained.evaluate((element) => {
     element.setAttribute('data-retained-row', '')
     const original = Element.prototype.getBoundingClientRect
+    const originalAnimate = Element.prototype.animate
     document.documentElement.dataset.rowPositionReads = '0'
-    element.parentElement!.addEventListener('transitionrun', (event) => {
-      if ((event as TransitionEvent).propertyName === 'transform')
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.matches('.topic-list > li[data-topic-id]')
+        && Array.isArray(keyframes)
+        && keyframes.some(keyframe => 'transform' in keyframe)) {
         document.documentElement.dataset.listMoveAnimated = 'true'
-    })
+      }
+      return originalAnimate.call(this, keyframes, options)
+    }
     Element.prototype.getBoundingClientRect = function () {
       if (this.matches('.topic-list > li[data-topic-id]')) {
         const root = document.documentElement
@@ -113,12 +118,49 @@ test('reversing a filter during exit clears pinned positions and retained height
   const rows = list.locator(':scope > li[data-topic-id]')
   await expect(rows).toHaveCount(20, { timeout: 30_000 })
   await expect(list.locator('[data-topic-id="3000"] .topic-comment')).toContainText('Retained comment summary')
-  await page.addStyleTag({ content: '.topic-list-leave-active { transition-duration: 1000ms !important; }' })
+  await list.evaluate((element) => {
+    const root = element as HTMLElement
+    root.dataset.holdLeaves = 'true'
+    const originalAnimate = Element.prototype.animate
+    Element.prototype.animate = function (keyframes, options) {
+      const animation = originalAnimate.call(this, keyframes, options)
+      if (root.dataset.holdLeaves === 'true'
+        && root.contains(this)
+        && this.parentElement === root
+        && this.matches('li[data-topic-id]')
+        && Array.isArray(keyframes)
+        && keyframes.length === 2
+        && keyframes.every(keyframe => 'opacity' in keyframe && !('transform' in keyframe))) {
+        animation.pause()
+      }
+      return animation
+    }
+  })
   const filter = page.locator('.aside-tag-filter button').filter({ hasText: '文档问题' })
   await filter.click()
   await expect(list.locator('.topic-list-leave-active')).toHaveCount(10)
+  const firstLeavingIds = await list.locator('.topic-list-leave-active').evaluateAll(rows =>
+    rows.map(row => (row as HTMLElement).dataset.topicId!))
+  expect(firstLeavingIds).toHaveLength(10)
   await filter.click()
   await expect(filter).toHaveAttribute('aria-pressed', 'false')
+  const returnedRows = firstLeavingIds.map(id => list.locator(`:scope > li[data-topic-id="${id}"]`))
+  for (const row of returnedRows) {
+    await expect(row).toHaveCount(1)
+    await expect(row).not.toHaveClass(/topic-list-leave-active/)
+    expect(await row.evaluate((element) => {
+      const { top, left, width } = (element as HTMLElement).style
+      return { top, left, width }
+    })).toEqual({ top: '', left: '', width: '' })
+  }
+  await list.evaluate((element) => {
+    const root = element as HTMLElement
+    root.dataset.holdLeaves = 'false'
+    for (const row of root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]')) {
+      for (const animation of row.getAnimations())
+        animation.play()
+    }
+  })
   await expect(list.locator('.topic-list-leave-active')).toHaveCount(0)
   await expect(rows).toHaveCount(20)
   await expect.poll(() => list.evaluate(element => (element as HTMLElement).style.minHeight)).toBe('')
