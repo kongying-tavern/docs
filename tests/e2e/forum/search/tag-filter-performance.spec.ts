@@ -1,5 +1,6 @@
 import { comment, issue } from '../../../fixtures/gitee.ts'
 import { expect, test } from '../../support/test.ts'
+import { clickTagFilter, installFastTagResponses } from './tag-filter-response.ts'
 
 const topics = Array.from({ length: 40 }, (_, index) => issue({
   id: 930000 + index,
@@ -10,7 +11,7 @@ const topics = Array.from({ length: 40 }, (_, index) => issue({
 
 test.use({ scenario: { topics, comments: [comment({ body: 'Retained comment summary' }, topics[0])] } })
 
-test('tag filtering retains pending rows and animates the result without measuring unchanged rows', async ({ page, scenario }) => {
+test('fast tag filtering retains pending rows and animates the result without measuring unchanged rows', async ({ page, scenario }) => {
   let release: () => void = () => {}
   const pending = new Promise<void>(resolve => release = resolve)
   scenario.handle = async (request) => {
@@ -45,22 +46,36 @@ test('tag filtering retains pending rows and animates the result without measuri
       return original.call(this)
     }
   })
+  await page.clock.install()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1_000)
   try {
-    await page.locator('.aside-tag-filter button').filter({ hasText: '文档问题' }).click()
+    await clickTagFilter(page, '文档问题')
     await expect(page).toHaveURL(/tags/)
     await expect(page.locator('button.vp-link svg.animate-spin')).toHaveCount(1)
+    await page.clock.runFor(199)
+    await expect(page.locator('[data-forum-list-skeleton]')).toHaveCount(0)
     await expect(rows).toHaveCount(20)
     await expect(retained).toHaveAttribute('data-retained-row', '')
     await expect(summary).toContainText('Retained comment summary')
     await expect(page.locator('html')).toHaveAttribute('data-row-position-reads', '0')
+    release()
+    await expect.poll(() => page.evaluate(() => ({
+      loginTags: [...document.querySelectorAll('.topic-list .forum-tag-filter')]
+        .filter(element => element.textContent?.includes('登录问题'))
+        .length,
+      moved: document.documentElement.dataset.listMoveAnimated === 'true',
+      skeleton: Boolean(document.querySelector('[data-forum-list-skeleton]')),
+    }))).toEqual({ loginTags: 0, moved: true, skeleton: false })
+    await page.clock.runFor(1)
+    await expect(page.locator('[data-forum-list-skeleton]')).toHaveCount(0)
   }
   finally {
     release()
+    await page.clock.resume()
   }
-  await expect(rows).toHaveCount(20)
   await expect(page.locator('button.vp-link svg.animate-spin')).toHaveCount(0)
+  await expect(rows).toHaveCount(20)
   await expect(retained).toHaveAttribute('data-retained-row', '')
-  await expect(rows.locator('.forum-tag-filter').filter({ hasText: '登录问题' })).toHaveCount(0)
   await expect(page.locator('.aside-tag-filter button[aria-pressed="true"]')).toHaveText(/文档问题/)
   await expect(page.locator('html')).toHaveAttribute('data-list-move-animated', 'true')
 })
@@ -73,7 +88,7 @@ for (const reduced of [false, true]) {
       const list = page.locator('.topic-list')
       await expect(list.locator(':scope > li[data-topic-id]')).toHaveCount(20, { timeout: 30_000 })
       await expect(list.locator('[data-topic-id="3000"] .topic-comment')).toContainText('Retained comment summary')
-      await page.addStyleTag({ content: '.topic-list-leave-active { transition-duration: 400ms !important; }' })
+      await installFastTagResponses(page, topics)
       await list.evaluate((element) => {
         const root = element as HTMLElement
         root.dataset.exitSamples = '[]'
@@ -118,6 +133,7 @@ test('reversing a filter during exit clears pinned positions and retained height
   const rows = list.locator(':scope > li[data-topic-id]')
   await expect(rows).toHaveCount(20, { timeout: 30_000 })
   await expect(list.locator('[data-topic-id="3000"] .topic-comment')).toContainText('Retained comment summary')
+  await installFastTagResponses(page, topics)
   await list.evaluate((element) => {
     const root = element as HTMLElement
     root.dataset.holdLeaves = 'true'

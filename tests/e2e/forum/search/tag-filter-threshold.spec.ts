@@ -1,5 +1,6 @@
 import { issue } from '../../../fixtures/gitee.ts'
 import { expect, test } from '../../support/test.ts'
+import { installFastTagResponses } from './tag-filter-response.ts'
 
 const topics = Array.from({ length: 120 }, (_, index) => issue({
   id: 931000 + index,
@@ -20,6 +21,7 @@ test('filtering a loaded virtual list into a full list avoids mixed-position FLI
     await expect(list).toHaveAttribute('data-total-items', String(count))
   }
   await expect(list).toHaveAttribute('data-windowed', 'true')
+  await installFastTagResponses(page, topics)
 
   await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('.topic-list')!
@@ -86,6 +88,7 @@ test('filtering a loaded virtual list to empty preserves height while rows leave
     await expect(list).toHaveAttribute('data-total-items', String(count))
   }
   await expect(list).toHaveAttribute('data-windowed', 'true')
+  await installFastTagResponses(page, topics)
   const previousHeight = await list.evaluate(element => (element as HTMLElement).offsetHeight)
   await list.evaluate((element) => {
     const root = element as HTMLElement

@@ -8,6 +8,7 @@ const props = defineProps<{
   activeTab: FORUM.ProfileTab['id']
   data: ForumAPI.Topic[]
   listKey?: string
+  listPlaceholder?: boolean
   loading?: boolean
   loadingMore?: boolean
   pageLoadDuration?: number

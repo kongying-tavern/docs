@@ -17,6 +17,7 @@ defineProps<{
   sort?: ForumAPI.SortMethod
   listKey?: string
   listPending?: boolean
+  listPlaceholder?: boolean
   text?: string
 }>()
 const emit = defineEmits<{ login: [] }>()
@@ -36,6 +37,7 @@ const emit = defineEmits<{ login: [] }>()
       :sort="sort"
       :list-key="listKey ?? JSON.stringify([query, sort])"
       :list-pending="listPending ?? loading"
+      :list-placeholder="listPlaceholder"
       :load-more="loadMore"
       :refresh-data="refreshData"
       :can-load-more="canLoadMore"

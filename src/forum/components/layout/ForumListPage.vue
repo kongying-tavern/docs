@@ -11,6 +11,7 @@ import ForumLayout from './ForumLayout.vue'
 interface Props {
   renderData: ForumAPI.Topic[]
   listKey?: string
+  listPlaceholder?: boolean
   loading?: boolean
   loadingMore?: boolean
   pageLoadDuration?: number
@@ -30,7 +31,7 @@ interface Props {
   showToolbar?: boolean
 }
 
-const { loading = false, loadingMore = false, canLoadMore = false, loadStateMessage = 'Loading...', filter = 'all', topicType = 'all', sort = 'created', showToolbar = true, renderData } = defineProps<Props>()
+const { loading = false, loadingMore = false, canLoadMore = false, loadStateMessage = 'Loading...', filter = 'all', topicType = 'all', sort = 'created', showToolbar = true, renderData, listPlaceholder = false } = defineProps<Props>()
 
 const emit = defineEmits<{ login: [] }>()
 
@@ -65,7 +66,7 @@ const isInitialLoading = computed(() => loading && renderData.length === 0)
         <ForumTopicResults
           :data="renderData" :loading="isInitialLoading" :loading-more="loadingMore"
           :page-load-duration="pageLoadDuration"
-          :list-key="listKey" :list-pending="loading"
+          :list-key="listKey" :list-pending="loading" :list-placeholder="listPlaceholder"
           :error="error" :query="query" :sort="sort" :can-load-more="canLoadMore"
           :load-more="loadMore" :refresh-data="refreshData" :text="loadStateMessage"
           @login="emit('login')"

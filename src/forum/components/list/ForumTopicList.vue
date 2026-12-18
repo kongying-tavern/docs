@@ -5,7 +5,7 @@ import { Divider } from '@theme/components/ui/divider/index.ts'
 import { FluidHoverList } from '@theme/components/ui/fluid-hover/index.ts'
 import { Separator } from '@theme/components/ui/separator/index.ts'
 import { useMediaQuery } from '@vueuse/core'
-import { computed, nextTick, onActivated, onBeforeUpdate, onDeactivated, onUpdated, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUpdate, onDeactivated, onScopeDispose, onUpdated, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useForumListPrefetch } from '@/src/forum/hooks/view/useForumListPrefetch.ts'
 import { provideForumTopicPresentation } from '@/src/forum/hooks/view/useForumTopicPresentation.ts'
@@ -33,6 +33,7 @@ const props = defineProps<{
   sort?: ForumAPI.SortMethod
   listKey?: string
   listPending?: boolean
+  listPlaceholder?: boolean
 }>()
 
 const active = ref(true)
@@ -68,6 +69,16 @@ const activeLeaves = new Set<Element>()
 const leaveAnimations = new WeakMap<Element, Animation>()
 const moveAnimations = new WeakMap<Element, Animation>()
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+// Keep the retained rows briefly so fast responses never flash a skeleton. Once
+// a replacement query stays pending, make the wait visible in the list area.
+const PENDING_SKELETON_DELAY_MS = 200
+const pendingSkeletonVisible = ref(false)
+const showSkeleton = computed(() =>
+  pendingSkeletonVisible.value
+  || (props.data.length === 0 && leavingRows.value === 0 && Boolean(props.loading)),
+)
+let pendingSkeletonTimer: ReturnType<typeof setTimeout> | undefined
+const enterDelays = ref(new Map<string, number>())
 
 function reducedMotion(): boolean {
   return document.documentElement.dataset.reducedMotion === 'true'
@@ -273,12 +284,70 @@ function finishLeave(element: Element): void {
   if (pendingLeaves === 0)
     listHost.value?.querySelector<HTMLElement>('.topic-list')?.style.removeProperty('min-height')
 }
+
+function clearPendingSkeletonTimer(): void {
+  if (pendingSkeletonTimer === undefined)
+    return
+  clearTimeout(pendingSkeletonTimer)
+  pendingSkeletonTimer = undefined
+}
+
+function resetTransitionState(): void {
+  for (const element of activeLeaves) {
+    leaveAnimations.get(element)?.cancel()
+    leaveAnimations.delete(element)
+    leavePositions.delete(element)
+    const htmlElement = element as HTMLElement
+    htmlElement.classList.remove('topic-list-leave-active')
+    for (const property of ['position', 'top', 'left', 'width', 'z-index'])
+      htmlElement.style.removeProperty(property)
+  }
+  activeLeaves.clear()
+  pendingLeaves = 0
+  leavingRows.value = 0
+  pendingTransition = undefined
+  dataChange = undefined
+  enterDelays.value.clear()
+  const root = listHost.value?.querySelector<HTMLElement>('.topic-list')
+  if (!root)
+    return
+  root.style.removeProperty('min-height')
+  for (const row of root.querySelectorAll<HTMLElement>(':scope > li[data-topic-id]'))
+    moveAnimations.get(row)?.cancel()
+}
+
+watch(
+  [() => Boolean(props.listPlaceholder), () => props.data.length, active],
+  ([placeholderPending, dataCount, isActive]) => {
+    if (!placeholderPending) {
+      clearPendingSkeletonTimer()
+      pendingSkeletonVisible.value = false
+      return
+    }
+    if (import.meta.env.SSR || !isActive || dataCount === 0) {
+      clearPendingSkeletonTimer()
+      pendingSkeletonVisible.value = false
+      return
+    }
+    if (pendingSkeletonVisible.value || pendingSkeletonTimer !== undefined)
+      return
+    pendingSkeletonTimer = setTimeout(() => {
+      pendingSkeletonTimer = undefined
+      if (!props.listPlaceholder || !active.value || props.data.length === 0)
+        return
+      resetTransitionState()
+      pendingSkeletonVisible.value = true
+    }, PENDING_SKELETON_DELAY_MS)
+  },
+  { immediate: true },
+)
+onScopeDispose(clearPendingSkeletonTimer)
+
 watch(() => props.data.length, (length) => {
   if (length > 0)
     hasRenderedTopics.value = true
 })
 
-const enterDelays = ref(new Map<string, number>())
 const translations = new Map<string, TopicTranslationSnapshot>()
 function saveTranslation(id: string, snapshot: TopicTranslationSnapshot | undefined): void {
   if (snapshot)
@@ -346,7 +415,7 @@ function openPreview(topic: ForumAPI.Topic, focusComment: boolean) {
 <template>
   <div ref="listHost">
     <FluidHoverList
-      v-if="hasRenderedTopics"
+      v-if="hasRenderedTopics && !pendingSkeletonVisible"
       :indicator-class="windowed ? 'rounded-xl bg-[var(--vp-c-default-soft)] z-1' : 'rounded-xl bg-[var(--vp-c-default-soft)]'"
     >
       <!-- Only measure moves when rows or their layout change, not for loading/animation bookkeeping. -->
@@ -402,7 +471,16 @@ function openPreview(topic: ForumAPI.Topic, focusComment: boolean) {
       </TransitionGroup>
     </FluidHoverList>
 
-    <ForumTopicListSkeletons v-if="data.length === 0 && leavingRows === 0 && loading" />
+    <div
+      v-if="showSkeleton"
+      data-forum-list-skeleton
+      :data-skeleton-state="pendingSkeletonVisible ? 'pending' : 'initial'"
+      role="status"
+      aria-busy="true"
+      :aria-label="t('ui.button.loading')"
+    >
+      <ForumTopicListSkeletons />
+    </div>
 
     <ForumTopicListEmpty
       v-else-if="data.length === 0 && leavingRows === 0"
