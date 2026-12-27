@@ -113,7 +113,8 @@ const descText = computed(() => {
   <a
     :href="isExternal ? link : withBase(link)"
     :target="isExternal ? '_blank' : '_self'"
-    :class="`card card-theme-${theme} ${hoverShadow ? 'card-hover' : ''}`"
+    class="card no-icon"
+    :class="[`card-theme-${theme}`, { 'card-hover': hoverShadow }]"
     :title="title"
     :style="{
       ...(color ? { background: color } : null),
@@ -125,57 +126,62 @@ const descText = computed(() => {
       <img
         class="card-cover-img no-zoomable"
         :src="coverLink"
+        alt=""
         @load="coverLoading = false"
         @error="imgErrorHandler"
       >
     </div>
 
-    <div class="card-footer" :class="{ 'no-logo': logoMissing && !iconLink }">
-      <template v-if="iconLink">
-        <label class="card-icon" :class="iconLink" />
-      </template>
-      <template v-else>
-        <template v-if="!logoMissing">
-          <img class="no-zoomable card-logo" :src="logoLink">
-        </template>
-      </template>
+    <div class="card-footer">
+      <div v-if="iconLink || !logoMissing" class="card-media" aria-hidden="true">
+        <span v-if="iconLink" class="card-icon" :class="iconLink" />
+        <img v-else class="no-zoomable card-logo" :src="logoLink" alt="">
+      </div>
 
       <div class="card-content">
         <div class="card-title">
           {{ title }}
         </div>
-        <hr>
-        <div class="card-desc">
+        <hr v-if="theme === 'normal' && descText">
+        <div v-if="descText" class="card-desc">
           {{ descText }}
         </div>
       </div>
+
+      <span v-if="theme === 'medium' && isExternal" class="card-external-icon i-lucide-arrow-up-right" aria-hidden="true" />
     </div>
   </a>
 </template>
 
 <style>
-@import '../../styles/media.css';
 .card {
+  --card-media-size: 3rem;
+  --card-icon-size: 2rem;
+
   display: flex;
-  flex-wrap: wrap;
-  flex-direction: row;
-  align-content: flex-start;
-  justify-content: flex-start;
-  align-items: center;
-  border-radius: 0.75rem;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0.75rem 0;
   border: 1px solid transparent;
+  border-radius: 0.75rem;
   background-color: var(--vp-c-bg-alt);
   color: inherit;
-
-  transition:
-    all 0.5s,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease !important;
-
   text-decoration: none !important;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease !important;
 
   &:hover {
-    border: 1px var(--vp-c-brand-2) solid;
+    border-color: var(--vp-c-brand-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vp-c-brand-1);
+    outline-offset: 2px;
   }
 }
 
@@ -185,157 +191,137 @@ const descText = computed(() => {
   box-shadow: var(--vp-shadow-2);
 }
 
-[card-grid] {
+[card-grid],
+.card-grid:has(> .card) {
   display: grid;
-  gap: 2rem;
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-}
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
 
-@media (--site-sm) {
-  [card-grid] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  > .card {
+    max-width: none;
+    margin: 0;
   }
 }
 
 .card-theme-normal {
   max-width: 360px;
-  margin: 1rem 0.5rem;
-  flex-direction: column;
-
-  .card-cover-container {
-    position: relative;
-    overflow: hidden;
-    width: 100%;
-    flex-shrink: 0;
-    margin: 0;
-    height: 160px;
-    border-radius: 0.75rem 0.75rem 0 0;
-  }
-
-  .card-cover-img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .card-footer {
-    display: flex;
-    flex-wrap: nowrap;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    padding: 1.25rem 1rem;
-    margin: 0;
-  }
-
-  hr {
-    margin: 0.25em 0;
-  }
 }
 
-@media (max-width: 419px) {
-  .card-theme-normal {
-    max-width: 95%;
-  }
+.card-cover-container {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 160px;
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
 }
 
-.card-icon {
-  width: 2em !important;
-  height: 2em !important;
-  background-color: var(--vp-c-bg-soft);
-  margin-right: 1em;
-  padding: 1em;
+.card .card-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: cover;
 }
 
-.card-logo {
-  width: 3em;
-  height: 3em;
-  margin-right: 1em;
-  border-radius: 50%;
-}
-
-.card-content,
 .card-footer {
+  display: flex;
   flex: 1;
-  width: calc(100% - 6em);
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--card-media-size) + 2rem);
+  margin: 0;
+  padding: 1rem;
+}
+
+.card-media {
+  display: grid;
+  flex: 0 0 var(--card-media-size);
+  place-items: center;
+  width: var(--card-media-size);
+  height: var(--card-media-size);
+}
+
+.card .card-icon {
+  display: block;
+  width: var(--card-icon-size);
+  height: var(--card-icon-size);
+  margin: 0;
+  padding: 0;
+}
+
+/* VitePress adds block margins to every image in .vp-doc. */
+.card .card-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.card-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
 .card-title {
-  font-weight: 500;
-  font-size: 1.1em;
-  width: 95%;
   font-family: var(--vp-font-family-subtitle);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+  font-size: 1.1em;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.card .card-content hr {
+  width: 100%;
+  margin: 0;
 }
 
 .card-desc {
-  color: #888;
+  color: var(--vp-c-text-2);
   font-size: 0.9em;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .card-theme-medium {
-  width: auto;
-  margin: 1rem 0.5rem;
-  padding: 0.38rem;
+  --card-media-size: 2.5rem;
+  --card-icon-size: 1.75rem;
 
   .card-footer {
-    display: flex;
-    align-items: center;
-  }
-
-  .no-logo {
-    padding-left: 1rem;
-  }
-
-  .card-logo {
-    width: 2.5rem;
-    height: 2.5rem;
-    margin-left: 0.4rem;
-  }
-
-  .card-icon {
-    margin-left: 0.5rem;
+    min-height: calc(var(--card-media-size) + 1rem);
+    padding: 0.5rem 0.75rem;
   }
 
   .card-title {
     font-size: 1rem;
-  }
-
-  .card-desc {
-    width: 95%;
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
   }
 
-  &::after {
-    content: '';
-    --card-icon: url("data:image/svg+xml;utf8,%3Csvg viewBox='0 0 24 24' width='1.2em' height='1.2em' xmlns='http://www.w3.org/2000/svg' %3E%3Cpath fill='currentColor' d='M6 7c0 .55.45 1 1 1h7.59l-8.88 8.88a.996.996 0 1 0 1.41 1.41L16 9.41V17c0 .55.45 1 1 1s1-.45 1-1V7c0-.55-.45-1-1-1H7c-.55 0-1 .45-1 1z'/%3E%3C/svg%3E");
-    mask: var(--card-icon) no-repeat !important;
-    -webkit-mask: var(--card-icon) no-repeat !important;
-    mask-position: center;
-    -webkit-mask-position: center;
-    mask-size: 100% 100%;
-    background-color: currentColor;
-    width: 18px !important;
-    height: 18px !important;
-    margin-top: -26px !important;
-    color: #ccc !important;
-    transform: scale(0.85);
+  .card-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
+}
 
-  &[is-external-link='false']::after {
-    display: none;
-  }
-
-  hr {
-    display: none;
-  }
+.card .card-external-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.125rem;
+  color: var(--vp-c-text-3);
 }
 </style>
