@@ -4,13 +4,12 @@ on:
   push:
     branches:
       - main
-      - work
     paths-ignore:
       - '**/*.md'
   pull_request:
     branches:
       - main
-      - work
+    types: [opened, synchronize, reopened]
     paths-ignore:
       - '**/*.md'
   schedule:
@@ -20,9 +19,14 @@ permissions:
   contents: read
   security-events: write
 
+concurrency:
+  group: codeql-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false

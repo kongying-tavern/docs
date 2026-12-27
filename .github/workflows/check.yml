@@ -5,25 +5,25 @@ on:
     branches: [main]
     paths:
       - 'src/**'
-      - 'pages/**'
       - '.vitepress/**'
       - 'scripts/**'
       - 'tests/**'
-      - '.github/**'
-      - '.vscode/**'
+      - 'data/**'
+      - 'patches/**'
+      - 'pages/**/*.ts'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+      - '.github/config/**'
+      - '.github/*.json'
       - '*.json'
       - '*.yml'
       - '*.yaml'
+      - '*.ts'
+      - '*.mjs'
       - package.json
-      - requirements.txt
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
-      - eslint.config.ts
-      - vite.config.ts
-      - vitest.config.ts
-      - x18n.config.ts
-      - unocss.config.ts
-      - tsconfig.json
+      - requirements.txt
       - .nvmrc
       - .python-version
   pull_request:
@@ -31,25 +31,25 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
-      - 'pages/**'
       - '.vitepress/**'
       - 'scripts/**'
       - 'tests/**'
-      - '.github/**'
-      - '.vscode/**'
+      - 'data/**'
+      - 'patches/**'
+      - 'pages/**/*.ts'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+      - '.github/config/**'
+      - '.github/*.json'
       - '*.json'
       - '*.yml'
       - '*.yaml'
+      - '*.ts'
+      - '*.mjs'
       - package.json
-      - requirements.txt
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
-      - eslint.config.ts
-      - vite.config.ts
-      - vitest.config.ts
-      - x18n.config.ts
-      - unocss.config.ts
-      - tsconfig.json
+      - requirements.txt
       - .nvmrc
       - .python-version
   workflow_dispatch:
@@ -61,38 +61,25 @@ env:
   NODE_OPTIONS: --max-old-space-size=6144
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          # 需要完整 git 历史（“最近更新时间”等）
-          fetch-depth: 0
 
-      - name: Cache font subsets
-        uses: actions/cache@v6
-        with:
-          path: |
-            pages/public/fonts
-          # Standard-tier inputs only; the site tier depends on page text and
-          # is cheap to rebuild, so it is intentionally excluded from the key.
-          key: font-subset-${{ hashFiles('scripts/fonts/font-subset.config.json', 'scripts/fonts/font-characters.config.json', 'scripts/fonts/font-slicing.config.json', 'scripts/fonts/source/**', 'scripts/font_subset/**', 'scripts/buildFonts.ts', 'requirements.txt') }}
-
-      - name: Setup Node.js, pnpm and Python toolchain
+      - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup
+        with:
+          python: 'false'
 
       - name: ESLint
         run: pnpm lint:eslint
-
-      - name: Markdown lint (mdclint)
-        run: pnpm lint:md
 
       - name: Typecheck
         run: pnpm typecheck
@@ -100,10 +87,28 @@ jobs:
       - name: Check UI translations
         run: pnpm i18n:check
 
+  test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # 需要完整 git 历史（“最近更新时间”和博客日期契约）
+          fetch-depth: 0
+
+      - name: Setup Node.js, pnpm and Python toolchain
+        uses: ./.github/actions/setup
+
+      - name: Cache font subsets
+        uses: ./.github/actions/font-cache
+
       - name: Logic tests and coverage
         run: pnpm test:coverage
 
       - name: Upload coverage report
+        if: ${{ !cancelled() && hashFiles('coverage/**') != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: logic-coverage

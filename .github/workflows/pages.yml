@@ -4,7 +4,35 @@ on:
   push:
     branches:
       - main
-      - dev
+    paths-ignore:
+      - '.github/**'
+      - '.husky/**'
+      - '.vscode/**'
+      - 'tests/**'
+      - 'plans/**'
+      - 'advisor-plans/**'
+      - 'explorations/**'
+      - 'coverage/**'
+      - 'playwright-report/**'
+      - 'test-results/**'
+      - .editorconfig
+      - .gitignore
+      - .env.data
+      - .markdownlint.json
+      - .markdownlintignore
+      - .zhlintrc
+      - commitlint.config.mjs
+      - eslint.config.ts
+      - vitest.config.ts
+      - .stackblitzrc
+      - components.json
+      - README.md
+      - AGENTS.md
+      - CLAUDE.md
+      - COPYING.md
+      - design.md
+      - LICENSE
+      - lychee.toml
   workflow_dispatch:
 
 permissions:
@@ -16,27 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 变更门禁（黑名单见 .github/config/filters.yml）
-  changes:
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    outputs:
-      pages: ${{ steps.filter.outputs.deploy }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Check pages-relevant changes
-        uses: dorny/paths-filter@v4
-        id: filter
-        with:
-          filters: .github/config/filters.yml
-          base: ${{ github.event.before }}
-          predicate-quantifier: some-with-excludes
-
   build:
-    needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (needs.changes.result == 'success' && needs.changes.outputs.pages == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 

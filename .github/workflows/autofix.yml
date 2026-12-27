@@ -2,6 +2,8 @@ name: autofix.ci
 
 on:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
       - 'pages/**'
@@ -23,28 +25,26 @@ permissions:
   # autofix-ci 回推修复 commit 需要写权限
   contents: write
 
+concurrency:
+  group: autofix-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   autofix:
+    # Fork PR 的 token 只读，无法接收自动修复 commit。
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Install Node.js
-        uses: actions/setup-node@v7
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          registry-url: 'https://registry.npmjs.org'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install
+          python: 'false'
 
       - name: Run eslint
         run: pnpm lint:eslint:fix

@@ -1,5 +1,17 @@
+import type { Locator, Page } from '@playwright/test'
 import { alice, localAuth } from '../../../fixtures/gitee.ts'
 import { expect, test } from '../../support/test.ts'
+
+async function showStickyBar(page: Page, bar: Locator, width: number) {
+  await page.setViewportSize({ width, height: 900 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(1200)
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+  await page.evaluate(() => window.scrollTo(0, 650))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(650)
+  await expect(bar).toHaveAttribute('data-visible', 'true')
+}
 
 test('sticky profile bar follows the content column across viewport sizes', async ({ page }) => {
   await page.goto('feedback/@alice')
@@ -19,9 +31,7 @@ test('sticky profile bar follows the content column across viewport sizes', asyn
   const bar = page.locator('.user-sticky-bar')
   await expect(bar.locator('img')).toHaveCount(0)
   for (const width of [1920, 1440, 1280, 1024, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.evaluate(() => window.scrollTo(0, 650))
-    await expect(bar).toHaveAttribute('data-visible', 'true')
+    await showStickyBar(page, bar, width)
     await expect.poll(async () => {
       const contentBox = (await profile.boundingBox())!
       const barBox = (await bar.boundingBox())!
@@ -58,9 +68,7 @@ test.describe('localized profile with archive access', () => {
       await page.locator('.forum-content').evaluate(el => el.style.minHeight = '2000px')
       const bar = page.locator('.user-sticky-bar')
       for (const width of [320, 640, 768, 960, 1280]) {
-        await page.setViewportSize({ width, height: 900 })
-        await page.evaluate(() => window.scrollTo(0, 650))
-        await expect(bar).toHaveAttribute('data-visible', 'true')
+        await showStickyBar(page, bar, width)
         await expect(bar.locator('[data-tab-id]')).toHaveCount(3)
         await expect.poll(() => bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
       }
@@ -112,12 +120,12 @@ test('profile actions stay at the top right on desktop and beside the avatar on 
     const avatar = profile.locator('[data-forum-user-avatar]')
     const actions = profile.locator(':scope > div').first().getByRole('button', { name: '私信', exact: true })
     await expect(actions).toHaveCount(1)
-    const avatarBox = await avatar.boundingBox()
-    const actionsBox = await actions.boundingBox()
-    expect(avatarBox).not.toBeNull()
-    expect(actionsBox).not.toBeNull()
-    expect(Math.abs(actionsBox!.y - avatarBox!.y)).toBeLessThan(2)
-    expect(actionsBox!.x).toBeGreaterThan(avatarBox!.x + avatarBox!.width)
+    await expect.poll(async () => {
+      const [avatarBox, actionsBox] = await Promise.all([avatar.boundingBox(), actions.boundingBox()])
+      if (!avatarBox || !actionsBox || actionsBox.x <= avatarBox.x + avatarBox.width)
+        return Infinity
+      return Math.abs(actionsBox.y - avatarBox.y)
+    }).toBeLessThan(2)
   }
 })
 

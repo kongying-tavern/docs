@@ -1,13 +1,16 @@
 name: TEST_BUILD
 
 on:
-  workflow_call:
   pull_request:
-    branches: [dev, main]
+    branches: [main]
     types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
+
+concurrency:
+  group: test-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -48,14 +51,3 @@ jobs:
           name: _site
           path: _site.zip
           retention-days: 5
-
-      - name: Save PR number
-        if: ${{ always() }}
-        run: echo ${{ github.event.number }} > ./pr-id.txt
-
-      - name: Upload PR number
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: pr
-          path: ./pr-id.txt
