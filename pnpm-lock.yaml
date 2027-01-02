@@ -217,7 +217,7 @@ catalogs:
       version: 2.0.0-alpha.21
     vitepress-plugin-llms:
       specifier: ^1.15.0
-      version: 1.15.0
+      version: 1.16.0
     vue-component-meta:
       specifier: ^3.3.14
       version: 3.3.14
@@ -871,7 +871,7 @@ importers:
         version: 9.0.0-beta.1(@vitejs/devtools@0.7.6)(cac@7.1.0)(crossws@0.4.12(srvx@1.0.5))(srvx@1.0.5)(vite@8.3.8)
       vitepress-plugin-llms:
         specifier: catalog:build
-        version: 1.15.0(supports-color@7.2.0)
+        version: 1.16.0(supports-color@7.2.0)
       vitest:
         specifier: catalog:dev
         version: 5.1.1(@types/node@24.19.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(vite@8.3.8)
@@ -6924,8 +6924,8 @@ packages:
       yaml:
         optional: true
 
-  vitepress-plugin-llms@1.15.0:
-    resolution: {integrity: sha512-WuYhR+WCNJSwSlZFdkisS94/7o1Tt+DSngUgq65zxCDM7CroquAGzuNl3BQhAaXno2uoBTmjzDD47LzRwsFhww==}
+  vitepress-plugin-llms@1.16.0:
+    resolution: {integrity: sha512-T5kqG6ANrzitqMOu7Sl5oAx6K9MNM2KlnafGISPp2YRVkBXC2WQkC/Nhw4aYJWtfk75W/2TjeX4HB41MWoyd/A==}
     engines: {node: '>=18'}
 
   vitepress@2.0.0-alpha.21:
@@ -13574,7 +13574,7 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
       unist-util-is: 6.0.0
-      unist-util-visit-parents: 6.0.1
+      unist-util-visit-parents: 6.1.0
 
   unist-util-stringify-position@3.0.3:
     dependencies:
@@ -13794,7 +13794,7 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.0
 
-  vitepress-plugin-llms@1.15.0(supports-color@7.2.0):
+  vitepress-plugin-llms@1.16.0(supports-color@7.2.0):
     dependencies:
       '@11ty/gray-matter': 3.0.0
       markdown-it: 14.3.3
