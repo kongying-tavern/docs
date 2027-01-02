@@ -3,16 +3,18 @@ name: LINKS
 on:
   push:
     branches:
-      - dev
       - main
-    paths-ignore:
-      - '**.md'
+    paths:
+      - '**/*.md'
+      - lychee.toml
+      - .github/workflows/links.yml
   pull_request:
     branches:
-      - dev
       - main
-    paths-ignore:
-      - '**/.github/**'
+    paths:
+      - '**/*.md'
+      - lychee.toml
+      - .github/workflows/links.yml
   workflow_dispatch:
   repository_dispatch:
   schedule:
@@ -23,7 +25,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: links-${{ github.event.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +43,7 @@ jobs:
           # github.workspace is only known at CI runtime, so this remap stays in args.
           args: >-
             --config lychee.toml
+            ${{ github.event_name == 'pull_request' && '--offline' || '' }}
             --remap '^https://github\.com/kongying-tavern/docs/blob/main/(.*)$ file://${{ github.workspace }}/$1'
             './**/*.md'
             './**/*.html'

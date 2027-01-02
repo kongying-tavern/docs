@@ -3,10 +3,79 @@ name: Forum UI
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'pages/**', '.vitepress/**', 'tests/support/**', 'tests/fixtures/**', 'tests/e2e/**', 'tests/runtime/forum/**', 'tests/runtime/theme/**', 'tests/harness/**', vitest.config.ts, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, .github/workflows/forum-ui.yml, '.github/actions/setup/**', vite.config.ts, unocss.config.ts, .nvmrc, .python-version, requirements.txt, 'scripts/fonts/**', 'scripts/font_subset/**', scripts/buildFonts.ts]
+    paths:
+      - 'src/**'
+      - 'data/**'
+      - '.vitepress/**'
+      - 'pages/**/*.ts'
+      - 'pages/*/feedback.md'
+      - 'pages/*/settings.md'
+      - 'pages/*/settings-labels.md'
+      - 'pages/*/callback.md'
+      - 'pages/*/agreement.md'
+      - 'pages/*/blog/index.md'
+      - pages/zh/frontmatter.md
+      - pages/zh/md-enhance-guide.md
+      - pages/zh/support-us.md
+      - pages/zh/manual/client/index.md
+      - 'tests/support/**'
+      - 'tests/fixtures/**'
+      - 'tests/e2e/**'
+      - 'tests/runtime/forum/**'
+      - 'tests/runtime/theme/**'
+      - 'tests/harness/**'
+      - 'scripts/fonts/**'
+      - 'scripts/font_subset/**'
+      - scripts/buildFonts.ts
+      - vitest.config.ts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/forum-ui.yml
+      - '.github/actions/setup/**'
+      - vite.config.ts
+      - unocss.config.ts
+      - .nvmrc
+      - .python-version
+      - requirements.txt
   pull_request:
     branches: [main]
-    paths: ['src/**', 'pages/**', '.vitepress/**', 'tests/support/**', 'tests/fixtures/**', 'tests/e2e/**', 'tests/runtime/forum/**', 'tests/runtime/theme/**', 'tests/harness/**', vitest.config.ts, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, .github/workflows/forum-ui.yml, '.github/actions/setup/**', vite.config.ts, unocss.config.ts, .nvmrc, .python-version, requirements.txt, 'scripts/fonts/**', 'scripts/font_subset/**', scripts/buildFonts.ts]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'src/**'
+      - 'data/**'
+      - '.vitepress/**'
+      - 'pages/**/*.ts'
+      - 'pages/*/feedback.md'
+      - 'pages/*/settings.md'
+      - 'pages/*/settings-labels.md'
+      - 'pages/*/callback.md'
+      - 'pages/*/agreement.md'
+      - 'pages/*/blog/index.md'
+      - pages/zh/frontmatter.md
+      - pages/zh/md-enhance-guide.md
+      - pages/zh/support-us.md
+      - pages/zh/manual/client/index.md
+      - 'tests/support/**'
+      - 'tests/fixtures/**'
+      - 'tests/e2e/**'
+      - 'tests/runtime/forum/**'
+      - 'tests/runtime/theme/**'
+      - 'tests/harness/**'
+      - 'scripts/fonts/**'
+      - 'scripts/font_subset/**'
+      - scripts/buildFonts.ts
+      - vitest.config.ts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/forum-ui.yml
+      - '.github/actions/setup/**'
+      - vite.config.ts
+      - unocss.config.ts
+      - .nvmrc
+      - .python-version
+      - requirements.txt
   workflow_dispatch:
 
 permissions:
@@ -23,27 +92,40 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [production, source]
+        include:
+          - suite: production
+            shard: 1
+          - suite: production
+            shard: 2
+          - suite: source
+            shard: 1
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm typecheck:forum:ui
+        if: matrix.suite == 'source'
       - name: Build production site
         if: matrix.suite == 'production'
         run: pnpm test:forum:ui:build
         env:
           VITE_COLADA_DEVTOOLS: 'false'
           VITE_DEVTOOLS: 'false'
-      - run: pnpm test:forum:ui:${{ matrix.suite }}
-      - run: pnpm test:theme:ui
+      - name: Run production suite
+        if: matrix.suite == 'production'
+        run: pnpm run test:forum:ui:production -- --shard=${{ matrix.shard }}/2
+      - name: Run source suite
         if: matrix.suite == 'source'
+        run: pnpm test:forum:ui:source
+      - name: Run component harness
+        if: matrix.suite == 'source'
+        run: pnpm test:theme:ui
         env:
           SWIPE_BROWSER_CHANNEL: chromium
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: forum-ui-${{ matrix.suite }}-failure
+          name: forum-ui-${{ matrix.suite }}-${{ matrix.shard }}-failure
           path: |
             test-results/forum
             playwright-report

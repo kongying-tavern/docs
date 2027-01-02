@@ -1,24 +1,25 @@
 name: PREVIEW
 
 on:
-  workflow_call:
-    secrets:
-      SURGE_TOKEN:
-        required: true
   workflow_run:
     workflows: [TEST_BUILD]
     types:
       - completed
 
-permissions:
-  contents: read
-  actions: read
-  issues: write
-  pull-requests: write
+permissions: {}
+
+concurrency:
+  group: preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
 
 jobs:
   preview-success:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: write
     # environment.url 在 job 收尾时求值，支持 steps 上下文
     environment:
       name: Preview
@@ -27,88 +28,139 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success'
     steps:
-      - name: Checkout
+      - name: Checkout trusted workflow files
         uses: actions/checkout@v7
-
-      - name: Download PR artifact
-        uses: actions/download-artifact@v8
         with:
-          name: pr
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
-      - name: Save PR ID
+      - name: Find pull request
         id: pr
-        run: echo "id=$(<pr-id.txt)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid head SHA: $HEAD_SHA"
+            exit 1
+          fi
+          PR_NUMBER=$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" \
+            --json number,headRefOid \
+            --jq "first(.[] | select(.headRefOid == \"$HEAD_SHA\") | .number) // empty")
+          printf 'number=%s\n' "$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Download _site artifact
+        if: steps.pr.outputs.number != ''
         uses: actions/download-artifact@v8
         with:
           name: _site
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract _site artifact
+      - name: Validate and extract _site artifact
+        if: steps.pr.outputs.number != ''
         run: |
-          unzip -o _site.zip
+          python3 - <<'PY'
+          import stat
+          import sys
+          import zipfile
+
+          with zipfile.ZipFile('_site.zip') as archive:
+              total = 0
+              for info in archive.infolist():
+                  name = info.filename.rstrip('/')
+                  parts = name.split('/')
+                  if not (name == 'dist' or name.startswith('dist/')) or any(part in ('', '.', '..') for part in parts):
+                      sys.exit(f'Unsafe artifact path: {info.filename}')
+                  mode = info.external_attr >> 16
+                  file_type = stat.S_IFMT(mode)
+                  if mode and file_type and file_type not in (stat.S_IFREG, stat.S_IFDIR):
+                      sys.exit(f'Unsafe artifact entry type: {info.filename}')
+                  total += info.file_size
+              if total > 1024 ** 3:
+                  sys.exit('Artifact is too large to extract')
+              archive.extractall('_preview')
+          PY
+          find ./_preview/dist -type l -delete
 
       - name: Upload surge service and generate preview URL
         id: deploy
+        if: steps.pr.outputs.number != ''
         env:
           SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
-          PR_ID: ${{ steps.pr.outputs.id }}
+          PR_ID: ${{ steps.pr.outputs.number }}
         run: |
           [[ "$PR_ID" =~ ^[0-9]+$ ]]
           project_name=${GITHUB_REPOSITORY#*/}
           export DEPLOY_DOMAIN="https://kongying-tavern-preview-pr${PR_ID}-$project_name.surge.sh"
-          npx surge@0.43.0 --project ./dist --domain $DEPLOY_DOMAIN
+          npx surge@0.43.0 --project ./_preview/dist --domain $DEPLOY_DOMAIN
           echo "url=$DEPLOY_DOMAIN" >> "$GITHUB_OUTPUT"
 
       - name: Update status comment
+        if: success() && steps.pr.outputs.number != ''
         uses: ./.github/actions/upsert-comment
         with:
-          issue-number: ${{ steps.pr.outputs.id }}
+          issue-number: ${{ steps.pr.outputs.number }}
           marker: <!-- AUTO_PREVIEW_HOOK -->
           body: |
-            <a href="${{ steps.deploy.outputs.url }}"><img alt="成功" src="https://assets.yuanshen.site/images/privew_is_ready_v1.png"></a>
-            <!-- [工作流地址](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) -->
+            预览已部署：[打开预览](${{ steps.deploy.outputs.url }})
+
+            [查看工作流](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
             <!-- AUTO_PREVIEW_HOOK -->
 
       - name: Post failure comment
-        if: ${{ failure() }}
+        if: failure() && steps.pr.outputs.number != ''
         uses: ./.github/actions/upsert-comment
         with:
-          issue-number: ${{ steps.pr.outputs.id }}
+          issue-number: ${{ steps.pr.outputs.number }}
           marker: <!-- AUTO_PREVIEW_HOOK -->
           body: |
-            [<img alt="失败" src="https://assets.yuanshen.site/images/privew_failed_v1.png">](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            预览部署失败，请[查看工作流日志](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})。
+
             <!-- AUTO_PREVIEW_HOOK -->
 
   preview-failed:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: write
     if: >
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Download PR artifact
-        uses: actions/download-artifact@v8
         with:
-          name: pr
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
-      - name: Save PR ID
+      - name: Find pull request
         id: pr
-        run: echo "id=$(<pr-id.txt)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid head SHA: $HEAD_SHA"
+            exit 1
+          fi
+          PR_NUMBER=$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" \
+            --json number,headRefOid \
+            --jq "first(.[] | select(.headRefOid == \"$HEAD_SHA\") | .number) // empty")
+          printf 'number=%s\n' "$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Post failure comment
+        if: steps.pr.outputs.number != ''
         uses: ./.github/actions/upsert-comment
         with:
-          issue-number: ${{ steps.pr.outputs.id }}
+          issue-number: ${{ steps.pr.outputs.number }}
           marker: <!-- AUTO_PREVIEW_HOOK -->
           body: |
-            [<img alt="失败" src="https://assets.yuanshen.site/images/privew_failed_v1.png">](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            预览构建失败，请[查看工作流日志](${{ github.event.workflow_run.html_url }})。
+
             <!-- AUTO_PREVIEW_HOOK -->

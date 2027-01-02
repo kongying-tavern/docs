@@ -155,11 +155,11 @@ test('all published site artifacts include both reports after the site build', (
 test('UI checks run in CI on x18n config changes and each locale links both reports', () => {
   const workflow = load(read('.github/workflows/check.yml')) as {
     on: Record<string, { paths: string[] }>
-    jobs: { check: { steps: Step[] } }
+    jobs: { static: { steps: Step[] } }
   }
-  expect(workflow.jobs.check.steps.some(step => step.run === 'pnpm i18n:check')).toBe(true)
+  expect(workflow.jobs.static.steps.some(step => step.run === 'pnpm i18n:check')).toBe(true)
   for (const event of ['push', 'pull_request'])
-    expect(workflow.on[event].paths).toContain('x18n.config.ts')
+    expect(workflow.on[event].paths).toContain('*.ts')
   for (const locale of ['zh', 'en', 'ja']) {
     const page = read(`pages/${locale}/translations.md`)
     expect(page).toContain('https://yuanshen.site/docs/_translations/')

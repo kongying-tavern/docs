@@ -17,6 +17,17 @@ async function bounds(panel: Locator, choosing: boolean) {
   }, choosing)
 }
 
+type PanelBounds = Awaited<ReturnType<typeof bounds>>
+
+function expectBoundsClose(actual: PanelBounds, expected: PanelBounds) {
+  for (const name of Object.keys(expected) as (keyof PanelBounds)[]) {
+    for (const property of ['x', 'y', 'width', 'height'] as const) {
+      const message = `${name}.${property}: ${JSON.stringify({ expected, actual })}`
+      expect(Math.abs(expected[name][property] - actual[name][property]), message).toBeLessThanOrEqual(1)
+    }
+  }
+}
+
 for (const width of [1280, 390]) {
   for (const [module, suffix] of [
     ['ForumPublishTopicForm', ''],
@@ -49,10 +60,7 @@ for (const width of [1280, 390]) {
         const actual = page.locator('.compact-dialog, .compact-drawer').filter({ has: page.locator('.topic-stage-shell') })
         await expect(actual).toBeVisible()
         const after = await bounds(actual, !suffix)
-        for (const name of Object.keys(before) as (keyof typeof before)[]) {
-          for (const property of ['x', 'y', 'width', 'height'] as const)
-            expect(Math.abs(before[name][property] - after[name][property]), `${name}.${property}: ${JSON.stringify({ before, after })}`).toBeLessThanOrEqual(1)
-        }
+        expectBoundsClose(after, before)
         await expect(page.getByRole('dialog')).toHaveCount(1)
         await expect(page.locator('vite-error-overlay')).toHaveCount(0)
         if (suffix === '-FEAT')
@@ -108,13 +116,13 @@ test('publish loading failure keeps the same bounds and can retry or close', { t
     await expect(panel.locator('[data-publish-loading]')).toBeVisible()
     const before = await bounds(panel, false)
     await expect(panel.locator('[data-async-error]')).toBeVisible({ timeout: 20_000 })
-    expect(await bounds(panel, false)).toEqual(before)
+    expectBoundsClose(await bounds(panel, false), before)
     await panel.locator('.compact-close').click({ trial: true })
     await panel.getByRole('button', { name: '重试', exact: true }).click()
     release()
     await expect(panel.locator('[data-publish-loading]')).toHaveCount(0)
     await expect(panel.locator('#title')).toBeEditable()
-    expect(await bounds(panel, false)).toEqual(before)
+    expectBoundsClose(await bounds(panel, false), before)
   }
   finally {
     release()

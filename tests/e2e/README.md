@@ -18,7 +18,8 @@ pnpm test:forum:ui:source
 
 `test:forum:ui:build` 输出到忽略的 `.vitepress/cache/forum-ui-build`，不覆盖日常预览的 `dist`。
 生产测试复用该产物，代码修改后先重新构建。两个命令都自动启动独立的 5174 服务并在结束时关闭，
-本地依次运行；CI 用 matrix 独立执行，失败产物按 suite 命名。
+本地依次运行；CI 用 matrix 将 production 分为两个 shard，与 source 套件并行执行，
+失败产物按 suite 和 shard 命名。本地命令仍运行完整套件。
 本地若用 `FORUM_E2E_PORT` 并行启动不同端口，trace 和 HTML 报告也按 suite 与端口隔离；
 同端口的定向检查应等待上一轮结束，或显式指定独立 `--output`。
 `pnpm test:forum:ui` 保留开发服务器下的完整本地入口，生产专用用例在这个模式下跳过。
@@ -105,7 +106,9 @@ Windows 上若被中断的 dev 运行留下损坏缓存，可将 `.vitepress/cac
   reaction 状态按 `url` 查询参数分资源保存，读取与 `/api/reactions/add` 写入共享同一份快照。
   需要登录的旅程要显式声明 `scenario.user`，否则 SSO refresh-token 会被记为 unexpected。
 - 默认阻止未声明的 Gitee API/OAuth 与 InterKnot API 请求，自动 fixture 在 teardown
-  检查 unexpected。静态资源不属于业务 API；需验证失败/上传图片的资源由该用例显式拦截。
+  检查 unexpected。静态资源不属于业务 API；外部站点的脚本、样式和图片由自动 fixture
+  返回固定响应，避免真实网络拖住 `load` 或引入波动；需验证失败/上传图片的用例在其后
+  注册 `page.route` 覆盖具体资源。
 - 不读取真实登录状态。认证只使用合成 token；关注和 SSO 响应也被拦截。
 - 受 `aria-label` 控制的重复组件（话题与评论各有一个 reaction 组）用 `data-forum-reaction`
   区分作用域，不要依赖 DOM 顺序。

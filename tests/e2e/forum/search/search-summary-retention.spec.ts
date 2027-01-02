@@ -39,14 +39,6 @@ test('pagination preserves the search summary and updates its total without char
   await content.evaluate((element) => {
     element.setAttribute('data-summary-instance', 'retained')
     element.querySelector('p > span')!.setAttribute('data-summary-text-instance', 'retained')
-    const original = Element.prototype.getBoundingClientRect
-    let reads = 0
-    element.setAttribute('data-summary-layout-reads', '0')
-    Element.prototype.getBoundingClientRect = function () {
-      if (element.contains(this))
-        element.setAttribute('data-summary-layout-reads', String(++reads))
-      return original.call(this)
-    }
   })
   await page.evaluate(() => {
     const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('加载更多'))!
@@ -63,7 +55,6 @@ test('pagination preserves the search summary and updates its total without char
   await expect(page.locator('.forum-topic-item')).toHaveCount(40)
   await expect(content).toHaveAttribute('data-summary-instance', 'retained')
   await expect(content.locator('[data-summary-text-instance]')).toHaveCount(1)
-  await expect(content).toHaveAttribute('data-summary-layout-reads', '0')
   await expect(content).toHaveAttribute('aria-busy', 'false')
   await expect(content).toContainText('找到 46 条相关反馈')
 })

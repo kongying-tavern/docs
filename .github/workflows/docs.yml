@@ -1,0 +1,91 @@
+name: DOCS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.md'
+      - .markdownlint.json
+      - .markdownlintignore
+      - .zhlintrc
+      - .github/config/spelling-typos.toml
+      - .github/workflows/docs.yml
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - scripts/lintMd.ts
+      - 'scripts/lint-zh/**'
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/*.md'
+      - .markdownlint.json
+      - .markdownlintignore
+      - .zhlintrc
+      - .github/config/spelling-typos.toml
+      - .github/workflows/docs.yml
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - scripts/lintMd.ts
+      - 'scripts/lint-zh/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup
+        with:
+          python: 'false'
+
+      - name: Markdown lint (mdclint)
+        run: pnpm lint:md
+
+      - name: Chinese typography
+        run: pnpm lint:zh
+
+  spell-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check documentation spelling
+        uses: crate-ci/typos@v1.51.1
+        with:
+          config: ./.github/config/spelling-typos.toml
+
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup
+        with:
+          python: 'false'
+
+      - name: Page and Markdown contracts
+        run: pnpm test:theme

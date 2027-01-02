@@ -1,11 +1,16 @@
 name: Setup Docs Project
 description: >-
-  Install Node.js + pnpm, install JS dependencies, and set up the Python
-  fonttools + brotli toolchain required by the font subsetting pipeline.
+  Install Node.js + pnpm and JS dependencies, with an optional Python
+  fonttools + brotli toolchain for jobs that run the font subsetting pipeline.
   Versions are read from project files: .nvmrc (Node.js), package.json
   packageManager field (pnpm) and .python-version (Python). The repository
   must be checked out before using this action (local composite actions are
   resolved from the runner workspace).
+inputs:
+  python:
+    description: Install Python and the font subsetting dependencies
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -25,10 +30,12 @@ runs:
       shell: bash
 
     - name: Setup Python (font subsetting)
+      if: ${{ inputs.python == 'true' }}
       uses: actions/setup-python@v7
       with:
         python-version-file: .python-version
 
     - name: Install Python dependencies
+      if: ${{ inputs.python == 'true' }}
       run: pip install -r requirements.txt
       shell: bash

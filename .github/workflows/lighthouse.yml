@@ -1,0 +1,59 @@
+name: LIGHTHOUSE
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        required: false
+        description: The URL to audit. If omitted, it audits production.
+        type: string
+  workflow_run:
+    workflows: [DEPLOYMENT]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    environment:
+      name: Production
+      url: ${{ steps.get-url.outputs.test_url }}
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Determine test URL
+        id: get-url
+        env:
+          MANUAL_URL: ${{ github.event.inputs.url }}
+        run: |
+          TEST_URL="${MANUAL_URL:-https://yuanshen.site/docs/}"
+
+          if [[ ! "$TEST_URL" =~ ^https?://[^[:space:]]+$ ]]; then
+            echo "Invalid URL format: $TEST_URL"
+            exit 1
+          fi
+
+          printf 'test_url=%s\n' "$TEST_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Audit URL using Lighthouse
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          urls: ${{ steps.get-url.outputs.test_url }}
+          uploadArtifacts: true
+          temporaryPublicStorage: true
+        env:
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}

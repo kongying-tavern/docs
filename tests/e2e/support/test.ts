@@ -28,6 +28,21 @@ export const test = base.extend<{ forum: Awaited<ReturnType<typeof installForumA
   scenario: [{}, { option: true }],
   forum: [async ({ page, scenario }, use) => {
     const snapshot = snapshotScenario(scenario)
+    // 外部资源用固定响应替代真实网络，避免分析脚本、favicon 等拖住 load 事件或引入波动。
+    // 测试内后注册的 route 优先执行，仍可覆盖图片、接口等特定场景。
+    await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), async (route) => {
+      const type = route.request().resourceType()
+      if (type === 'script')
+        await route.fulfill({ contentType: 'application/javascript', body: '' })
+      else if (type === 'image')
+        await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
+      else if (type === 'stylesheet')
+        await route.fulfill({ contentType: 'text/css', body: '' })
+      else if (type === 'font')
+        await route.fulfill({ status: 404, body: '' })
+      else
+        await route.abort('blockedbyclient')
+    })
     const api = await installForumApi(page, scenario)
     const hydrationErrors: string[] = []
     if (process.env.FORUM_E2E_PREVIEW === 'true') {
