@@ -560,14 +560,14 @@ export function usePublishTopicController(presentation: () => PublishTopicPresen
     closeForm()
   }
 
-  function saveDirtyDraft(): void {
+  function saveDirtyDraft(event: 'beforeunload' | 'pagehide'): void {
     if (isDirty.value)
-      draftPersistence.saveSnapshot(formData.value.type)
+      draftPersistence.saveSnapshot(formData.value.type, event)
   }
 
-  useEventListener('pagehide', saveDirtyDraft)
+  useEventListener('pagehide', () => saveDirtyDraft('pagehide'))
   useEventListener('beforeunload', (event) => {
-    saveDirtyDraft()
+    saveDirtyDraft('beforeunload')
     if (isDirty.value || submissionBusy.value || draftSaving.value) {
       event.preventDefault()
       event.returnValue = ''

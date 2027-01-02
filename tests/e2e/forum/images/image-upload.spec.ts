@@ -23,6 +23,56 @@ async function openForm(page: Page) {
   return form
 }
 
+test('desktop comments allow cancelling a slow upload without submitting an incomplete attachment', async ({ page, scenario }) => {
+  const pending = Promise.withResolvers<void>()
+  scenario.handle = async (request) => {
+    if (request.path === '/api/images/upload') {
+      await pending.promise
+      return { data: { statusCode: 200, data: { pathname: 'slow.png', size: png.length } } }
+    }
+  }
+  await page.addInitScript(auth => localStorage.setItem('USER-AUTH', auth), localAuth())
+  await page.goto('feedback/topic/123')
+  const editor = page.locator('.forum-rich-textarea').first()
+  await editor.locator('[contenteditable="true"]').fill('保留这段评论文字')
+  await editor.locator('input[type="file"]').setInputFiles({ name: 'slow.png', mimeType: 'image/png', buffer: png })
+  try {
+    await expect(editor.locator('[data-status="uploading"]')).toBeVisible()
+    await expect(editor.locator('.editor-publish')).toBeDisabled()
+    await expect(editor.getByRole('button', { name: '添加图片' })).toBeEnabled()
+    await editor.getByRole('button', { name: '移除 slow.png' }).click()
+    await expect(editor.locator('.editor-publish')).toBeEnabled()
+    await expect(editor.locator('[contenteditable="true"]')).toContainText('保留这段评论文字')
+  }
+  finally {
+    pending.resolve()
+  }
+})
+
+test('panoramic attachments leave room for both retry and remove', async ({ page, scenario }) => {
+  scenario.handle = request => request.path === '/api/images/upload'
+    ? { status: 503, data: { message: 'Synthetic image failure' } }
+    : undefined
+  const form = await openForm(page)
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 2000
+    canvas.height = 50
+    return canvas.toDataURL().split(',')[1]
+  })
+  await form.locator('input[type="file"]').setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+  const failed = form.locator('[data-status="failed"]')
+  await expect(failed).toBeVisible()
+  await expect.poll(() => failed.evaluate((tile) => {
+    const rect = tile.getBoundingClientRect()
+    return [...tile.querySelectorAll('button')].every((button) => {
+      const box = button.getBoundingClientRect()
+      return box.top >= rect.top && box.bottom <= rect.bottom
+        && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === button
+    })
+  })).toBe(true)
+})
+
 test('one editor drop creates one attachment and one request', async ({ page, scenario, forum }) => {
   scenario.handle = request => request.path === '/api/images/upload'
     ? { data: { statusCode: 200, data: { pathname: 'drop.png', size: png.length } } }
@@ -94,6 +144,39 @@ test.describe('upload picker', () => {
 
 test.describe('touch upload recovery', () => {
   test.use({ hasTouch: true })
+  test('mobile comments can reveal and retry an offscreen failure at the image limit', async ({ page, scenario }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    let attempts = 0
+    scenario.handle = (request) => {
+      if (request.path !== '/api/images/upload')
+        return
+      return ++attempts === 2
+        ? { status: 503, data: { message: 'Synthetic image failure' } }
+        : { data: { statusCode: 200, data: { pathname: `image-${attempts}.png`, size: png.length } } }
+    }
+    await page.addInitScript(auth => localStorage.setItem('USER-AUTH', auth), localAuth())
+    await page.goto('feedback/topic/123')
+    await page.locator('.mobile-comment-entry-text').click()
+    const drawer = page.getByRole('dialog', { name: '评论', exact: true })
+    await drawer.locator('[contenteditable="true"]').fill('检查最后一张图片')
+    const input = drawer.locator('input[type="file"]')
+    await input.setInputFiles([1, 2, 3].map(id => ({ name: `${id}.png`, mimeType: 'image/png', buffer: png })))
+    await expect(drawer.locator('[data-status="uploaded"]')).toHaveCount(3)
+    await input.setInputFiles({ name: 'last.png', mimeType: 'image/png', buffer: Buffer.concat([png, Buffer.from([1])]) })
+    const retry = drawer.getByRole('button', { name: '重新上传 last.png' })
+    const alert = drawer.getByRole('button', { name: '上传失败', exact: true })
+    await expect(alert).toBeVisible()
+    await expect(drawer.getByRole('button', { name: '添加图片' })).toBeDisabled()
+    await expect(retry).not.toBeInViewport()
+    await alert.tap()
+    await expect(retry).toBeFocused()
+    await expect(retry).toBeInViewport({ ratio: 0.99 })
+    await retry.tap()
+    await expect(drawer.locator('[data-status="uploaded"]')).toHaveCount(4)
+    await expect(alert).toHaveCount(0)
+    await expect(drawer.locator('.editor-publish')).toBeEnabled()
+  })
+
   for (const width of [320, 390]) {
     test(`failed upload has usable controls and retries at ${width}px`, async ({ page, scenario, forum }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -109,7 +192,7 @@ test.describe('touch upload recovery', () => {
       const form = await openForm(page)
       await form.locator('input[type="file"]').setInputFiles({ name: 'retry.png', mimeType: 'image/png', buffer: png })
       await expect(form.locator('[data-status="failed"]')).toHaveCount(1)
-      const contrast = await form.locator('[data-status="failed"] .text-ui-10').evaluate((element) => {
+      const contrast = await form.locator('[data-status="failed"] .image-error-label').evaluate((element) => {
         // The brightest possible image is the worst case for white overlay text.
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = 1

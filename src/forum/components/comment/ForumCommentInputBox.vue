@@ -151,7 +151,6 @@ function login(): void {
     :username="userInfo.info?.username"
     :authenticated="userAuth.isTokenValid"
     :loading="loading"
-    :busy="busy"
     :attachments="queue.attachments.value"
     :collapse="collapse"
     :max-text-length="maxTextLength"

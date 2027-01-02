@@ -21,6 +21,7 @@ export function planForumImageRow(images: readonly SizedImage[], containerWidth:
   const height = Math.min(heightLimit, availableWidth / totalRatio)
   return {
     height,
+    minItemWidth: ratios.length ? Math.min(...ratios) * height : 0,
     width: Math.min(width, height * totalRatio + Math.max(0, images.length - 1) * 8),
     columns: ratios.map(ratio => `${ratio}fr`).join(' '),
   }

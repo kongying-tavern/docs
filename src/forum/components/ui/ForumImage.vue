@@ -202,16 +202,19 @@ const remainingCount = computed(() => {
 
 const previewImages = computed(() => availableImages.value.filter(({ sourceIndex }) => !errorMap.value.has(sourceIndex)))
 const validImages = computed(() => previewImages.value.map(({ image, sourceIndex }) => ({ ...image, declaredWidth: image.width, declaredHeight: image.height, ...naturalSizes.value.get(sourceIndex) })))
-const rowContainerStyle = computed<Record<string, string> | undefined>(() =>
-  !isRail.value && actualLayout.value === 'row'
-    ? adaptiveRow
-      ? (() => {
-          const plan = planForumImageRow(displayImages.value.map(({ image, sourceIndex }) => naturalSizes.value.get(sourceIndex) ?? image), layoutWidth.value, rowMaxHeight)
-          return { gridTemplateColumns: plan.columns, height: `${plan.height}px`, width: `${plan.width}px`, maxWidth: '100%' }
-        })()
-      : { '--forum-image-columns': String(Math.max(1, displayImages.value.length)) }
-    : undefined,
-)
+const rowContainerStyle = computed(() => {
+  if (isRail.value || actualLayout.value !== 'row')
+    return
+  if (!adaptiveRow)
+    return { '--forum-image-columns': String(Math.max(1, displayImages.value.length)) }
+
+  const sizes = displayImages.value.map(({ image, sourceIndex }) => naturalSizes.value.get(sourceIndex) ?? image)
+  const plan = planForumImageRow(sizes, layoutWidth.value, rowMaxHeight)
+  // Attachment actions must fit even when one panorama dominates the row.
+  if (!previewEnabled && (plan.height < 112 || plan.minItemWidth < 112))
+    return { gridTemplateColumns: 'repeat(auto-fit, minmax(min(112px, 100%), 1fr))', gridAutoRows: '112px' }
+  return { gridTemplateColumns: plan.columns, height: `${plan.height}px`, width: `${plan.width}px`, maxWidth: '100%' }
+})
 
 function handleError(index: number) {
   errorMap.value.add(index)

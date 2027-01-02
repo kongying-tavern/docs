@@ -104,39 +104,46 @@ function open(): void {
     input.value?.click()
 }
 
-defineExpose({ open })
+function focusFailed(): void {
+  const retry = dropZone.value?.querySelector<HTMLButtonElement>('[data-status="failed"] .image-retry')
+  retry?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  retry?.focus({ preventScroll: true })
+}
+
+defineExpose({ open, focusFailed })
 </script>
 
 <template>
   <DefineActions v-slot="{ attachment, index }">
-    <div v-if="attachment.status === 'failed'" class="bg-[var(--forum-media-overlay-strong)] flex flex-col gap-1 items-center inset-0 justify-center absolute">
-      <span class="i-lucide-circle-alert bg-[var(--forum-media-on-overlay)] size-4" aria-hidden="true" />
-      <span class="text-ui-10 text-[var(--forum-media-on-overlay)] leading-none font-medium">
-        {{ t('forum.publish.feedbackForm.uploadFailedShort') }}
-      </span>
-      <button
-        type="button"
-        class="mt-0.5 rounded-full bg-[var(--forum-media-overlay)] flex size-6 pointer-events-auto items-center justify-center"
-        :aria-label="t('forum.publish.feedbackForm.retryImage', { filename: attachment.file?.name || attachment.savedImage?.alt || '' })"
-        :disabled="disabled"
-        @click="emit('retry', attachment.id)"
-      >
-        <span class="i-lucide-rotate-ccw bg-[var(--forum-media-on-overlay)] size-3.5" aria-hidden="true" />
-      </button>
+    <div class="image-state">
+      <template v-if="attachment.status === 'failed'">
+        <span class="image-error-label">{{ t('forum.publish.feedbackForm.uploadFailedShort') }}</span>
+        <button
+          type="button"
+          class="image-action image-retry"
+          :aria-label="t('forum.publish.feedbackForm.retryImage', { filename: attachment.file?.name || attachment.savedImage?.alt || '' })"
+          :disabled="disabled"
+          @click="emit('retry', attachment.id)"
+        >
+          <span class="image-retry-label">
+            <span class="i-lucide-rotate-ccw size-3.5" aria-hidden="true" />
+            {{ t('ui.asyncContent.retry') }}
+          </span>
+        </button>
+      </template>
+      <span v-else-if="attachment.status !== 'uploaded'" class="i-lucide-loader-circle size-6 animate-spin" aria-hidden="true" />
     </div>
     <button
       type="button"
       data-remove-image
-      class="image-action rounded-bl-md bg-[var(--forum-media-overlay)] flex size-7 pointer-events-auto items-center right-0 top-0 justify-center absolute focus-visible:outline-[var(--forum-media-on-overlay)] focus-visible:outline-2 hover:bg-[var(--forum-media-overlay-strong)]"
+      class="image-action image-remove"
       :aria-label="t('forum.publish.feedbackForm.removeImage', { filename: attachment.file?.name || attachment.savedImage?.alt || '' })"
       :disabled="disabled"
       @click="removeAttachment(attachment.id, index)"
     >
-      <span
-        class="bg-[var(--forum-media-on-overlay)] size-4"
-        :class="attachment.status === 'uploading' ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-x'"
-        aria-hidden="true"
-      />
+      <span class="image-remove-label" aria-hidden="true">
+        <span class="i-lucide-x size-3.5" />
+      </span>
     </button>
     <span class="sr-only" role="status">
       {{ statusText(attachment) }}
@@ -272,39 +279,149 @@ defineExpose({ open })
 .photo-grid-move,
 .photo-grid-enter-active {
   transition:
-    transform 300ms linear(0, 0.22 8%, 0.6 18%, 0.94 30%, 1.07 40%, 1.05 48%, 1 60%, 0.99 74%, 1),
-    opacity 210ms cubic-bezier(0.33, 1, 0.68, 1);
+    transform 200ms ease-out,
+    opacity 160ms ease-out;
 }
 
 .photo-grid-leave-active {
   position: absolute;
   z-index: 1;
   transition:
-    transform 200ms cubic-bezier(0.33, 1, 0.68, 1),
-    opacity 200ms cubic-bezier(0.33, 1, 0.68, 1);
+    transform 140ms ease-in,
+    opacity 140ms ease-in;
 }
 
 .photo-grid-enter-from,
 .photo-grid-leave-to {
-  transform: scale(0.9);
+  transform: scale(0.96);
   opacity: 0;
 }
 
-.image-preview[data-status='failed'] {
-  box-shadow: inset 0 0 0 1px var(--vp-c-danger-1);
+.image-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--forum-media-on-overlay);
+  background: var(--forum-media-overlay);
+  pointer-events: none;
+  transition:
+    background-color 140ms ease-out,
+    opacity 160ms ease-out;
+}
+
+[data-status='uploaded'] .image-state {
+  opacity: 0;
+}
+
+[data-status='failed'] .image-state {
+  padding-top: 8px;
+  background: var(--forum-media-overlay-strong);
+}
+
+.image-error-label {
+  @apply text-ui-12;
+  font-weight: 500;
+  line-height: 16px;
 }
 
 .image-action {
-  transition:
-    background-color 160ms ease,
-    transform 140ms cubic-bezier(0.33, 1, 0.68, 1);
+  display: grid;
+  place-items: center;
+  color: var(--forum-media-on-overlay);
+  pointer-events: auto;
 }
 
-.image-action:active:not(:disabled) {
-  transform: scale(0.88);
+.image-action:not(:disabled) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.image-action > span {
+  transition:
+    background-color 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+.image-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  place-items: start end;
+}
+
+.image-remove-label {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-bottom-left-radius: 6px;
+  background: var(--forum-media-overlay);
+  transform-origin: top right;
+}
+
+.image-retry-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--forum-media-overlay);
+  @apply text-ui-12;
+  font-weight: 500;
+}
+
+.image-retry-label > span {
+  transition: transform 180ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .image-action:hover:not(:disabled) > span {
+    background: var(--forum-media-overlay-strong);
+  }
+
+  html:not([data-reduced-motion='true']) .image-retry:hover:not(:disabled) .image-retry-label > span {
+    transform: rotate(-30deg);
+  }
+}
+
+.image-action:focus-visible {
+  outline: 2px solid var(--forum-media-on-overlay);
+  outline-offset: -2px;
+}
+
+.image-retry {
+  border-radius: 999px;
+}
+
+.image-action:active:not(:disabled) > span {
+  background: var(--forum-media-overlay-strong);
+}
+
+html:not([data-reduced-motion='true']) .image-action:active:not(:disabled) > span {
+  transform: scale(0.95);
+  transition-duration: 80ms;
 }
 
 @media (pointer: coarse) {
+  .image-remove-label {
+    width: 30px;
+    height: 30px;
+  }
+
+  .image-retry-label {
+    min-height: 30px;
+  }
+
+  .image-state {
+    gap: 0;
+  }
+
   .image-preview {
     min-width: 7rem;
     min-height: 7rem;
@@ -321,7 +438,9 @@ defineExpose({ open })
 html[data-reduced-motion='true'] .photo-grid-move,
 html[data-reduced-motion='true'] .photo-grid-enter-active,
 html[data-reduced-motion='true'] .photo-grid-leave-active,
-html[data-reduced-motion='true'] .image-action {
+html[data-reduced-motion='true'] .image-state,
+html[data-reduced-motion='true'] .image-action > span,
+html[data-reduced-motion='true'] .image-retry-label > span {
   transition: none;
 }
 

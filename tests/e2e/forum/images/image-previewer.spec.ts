@@ -4,6 +4,46 @@ import { expect, test } from '../../support/test.ts'
 const imageMetadata = '{thumbhash:"1fsrB38I9wiIh4hwj3CI+AiIgIAICIgA",width:"640",height:"480"}'
 test.use({ scenario: { topics: [issue({ body: `![测试图片](https://example.com/preview.png)${imageMetadata}\n![另一张图片](https://example.com/preview.png?second)${imageMetadata}` })] } })
 
+test('an earlier thumbnail failing does not change the open image', async ({ page, scenario }) => {
+  scenario.topics!.splice(0, 1, issue({ body: ['a', 'b', 'c'].map(id => `![${id}](https://example.com/${id}.png)${imageMetadata}`).join('\n') }))
+  const pending = Promise.withResolvers<void>()
+  await page.route('https://example.com/*.png', async (route) => {
+    if (route.request().url().endsWith('/a.png')) {
+      await pending.promise
+      return route.fulfill({ status: 404 })
+    }
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"/>' })
+  })
+  await page.goto('feedback/topic/123', { waitUntil: 'domcontentloaded' })
+  const gallery = page.locator('.forum-image-previewer').filter({ has: page.locator('img[alt="b"]') }).first()
+  await gallery.locator('img[alt="b"]').click()
+  const active = page.locator('.forum-preview-enter')
+  await expect(active).toHaveAttribute('alt', 'b')
+  pending.resolve()
+  await expect(gallery.locator('img[alt="a"]')).toHaveAttribute('src', /noImage\.png/)
+  await expect(active).toHaveAttribute('alt', 'b')
+})
+
+test('a thumbnail failure during the close animation keeps the preview index valid', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('https://example.com/preview.png*', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"/>',
+  }))
+  await page.goto('feedback/topic/123')
+  const gallery = page.locator('.forum-image-previewer').first()
+  await gallery.locator('img[alt="另一张图片"]').click()
+  await expect(page.locator('.forum-preview-enter')).toHaveAttribute('alt', '另一张图片')
+  await gallery.locator('img[alt="测试图片"]').evaluate((thumbnail) => {
+    document.querySelector<HTMLButtonElement>('.forum-preview-close')!.click()
+    thumbnail.dispatchEvent(new Event('error'))
+  })
+  await expect(page.locator('.forum-preview-root')).toHaveCount(0)
+  await expect(gallery.locator('img[alt="测试图片"]')).toHaveAttribute('src', /noImage\.png/)
+  expect(errors).toEqual([])
+})
+
 test.describe('mobile image gestures', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

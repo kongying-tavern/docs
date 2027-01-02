@@ -11,7 +11,6 @@ const props = defineProps<{
   username?: string
   authenticated: boolean
   loading: boolean
-  busy: boolean
   attachments: ImageAttachment[]
   collapse: boolean
   maxTextLength: number
@@ -47,7 +46,7 @@ const { reducedMotion } = useSitePreferences()
       container-class="min-w-0 flex-1"
       :attachments="attachments"
       :disabled="loading"
-      :loading="busy"
+      :loading="loading"
       :collapse="collapse"
       :max-text-length="maxTextLength"
       :autofocus="autofocus"

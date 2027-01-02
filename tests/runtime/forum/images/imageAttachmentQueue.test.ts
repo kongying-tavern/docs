@@ -301,6 +301,30 @@ test('async upload completion cannot change selection order', async () => {
   assert.deepEqual(queue.serializedAttachments.value.map(item => item.alt), ['first.png', 'second.png', 'third.png'])
 })
 
+test('remove and reset release current and future waiters during preparation', async () => {
+  for (const action of ['remove', 'reset'] as const) {
+    const pending = deferred<File>()
+    const calls: string[] = []
+    const { options } = queueOptions(async (selected) => {
+      calls.push(selected.name)
+      return uploaded(selected.name)
+    })
+    const queue = useImageAttachmentQueue({ ...options, optimize: () => pending.promise })
+    const selected = file('removed.png')
+    await queue.addFiles([selected])
+    const waiting = queue.settleUploads()
+    if (action === 'remove')
+      queue.remove(queue.attachments.value[0].id)
+    else
+      queue.reset()
+    assert.deepEqual(await Promise.all([waiting, queue.settleUploads()]), [{ ok: true }, { ok: true }])
+    pending.resolve(selected)
+    await Promise.resolve()
+    assert.deepEqual(calls, [])
+    assert.deepEqual(queue.serializedAttachments.value, [])
+  }
+})
+
 test('remove during upload ignores late completion and cannot resurrect the item', async () => {
   const pending = deferred<ForumAPI.Image>()
   const setup = queueOptions(() => pending.promise)

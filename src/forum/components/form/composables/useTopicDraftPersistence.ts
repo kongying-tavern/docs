@@ -148,10 +148,12 @@ export function useTopicDraftPersistence(options: {
   }
 
   /** Page exit cannot await uploads; retain the latest text and uploaded attachments. */
-  function saveSnapshot(type: TopicType): void {
+  function saveSnapshot(type: TopicType, event: 'beforeunload' | 'pagehide'): void {
     if (disposed)
       return
-    cancel(type)
+    // A cancelled navigation must leave the pending save waiting for uploads.
+    if (event === 'pagehide')
+      cancel(type)
     const current = state(type)
     try {
       options.persist(options.getQueue(type).serializedAttachments.value, type, false)

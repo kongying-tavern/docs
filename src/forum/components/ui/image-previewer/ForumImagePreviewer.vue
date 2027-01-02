@@ -420,9 +420,19 @@ const previewCommands: ForumImageCommand[] = [
   { id: 'imageClose', run: close },
 ]
 
-watch(() => images, () => {
-  if (current.value >= total.value)
-    current.value = Math.max(total.value - 1, 0)
+watch(() => images, (next, previous) => {
+  if (imagesOverride.value || !visible.value)
+    return
+  if (!next.length) {
+    close()
+    return
+  }
+  // Failed thumbnails are filtered out asynchronously, shifting later indices.
+  const src = previous[current.value]?.src
+  if (next[current.value]?.src === src)
+    return
+  const retained = next.findIndex(image => image.src === src)
+  current.value = retained >= 0 ? retained : Math.min(current.value, next.length - 1)
 })
 
 onBeforeUnmount(() => {

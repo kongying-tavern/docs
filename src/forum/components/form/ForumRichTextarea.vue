@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
       :card-preview="mobile"
       :hide-hint="mobile"
       :preview-max-height="mobile ? 128 : undefined"
-      size="sm"
+      size="lg"
       :class="{ 'hidden': attachments.length === 0, 'mobile-image-attachments': mobile }"
       @files-selected="emitFiles"
       @remove="$emit('remove-attachment', $event)"
@@ -446,6 +446,7 @@ onBeforeUnmount(() => {
         :submitting="loading"
         :submit-disabled="submitBlocked"
         :upload-disabled="attachments.length >= IMAGE_UPLOAD_POLICY.MAX_COUNT"
+        :upload-failed="uploadFailed"
         :image-count="attachments.length"
         :mention-users="mentionCandidates.users.value"
         :status="active ? uploadStatus : ''"
@@ -454,6 +455,7 @@ onBeforeUnmount(() => {
         @emoji="handleEmojiSelect"
         @mention="handleMentionSelect"
         @upload="imageUpload?.open()"
+        @show-failed="imageUpload?.focusFailed()"
         @submit="handleSubmit"
       />
     </div>

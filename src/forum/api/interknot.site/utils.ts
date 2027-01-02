@@ -30,8 +30,11 @@ export function isAccessTokenRejectionStatus(status: number, parsedBody: unknown
 }
 
 export function normalizeImage(image: INTER_KNOT.ImageResponse) {
+  if (image.statusCode !== 200 || typeof image.data?.pathname !== 'string' || !image.data.pathname.trim())
+    return { state: false, message: image.statusMessage || 'Image upload failed.' }
+
   return {
-    state: image.statusCode === 200,
+    state: true,
     message: image.statusMessage || '',
     data: {
       id: image.data.pathname,

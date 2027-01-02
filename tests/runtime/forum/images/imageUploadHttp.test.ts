@@ -55,6 +55,17 @@ test('one logical upload attempt sends one POST with automatic retries disabled'
   assert.equal(posts, 1)
 })
 
+test('missing image paths cannot be submitted or cached as successful uploads', async () => {
+  const file = new File(['invalid path'], 'source.png', { type: 'image/png' })
+  const paths = ['  ', '', 'test.png']
+  const request: ImageUploadRequest = () => ({
+    json: async () => ({ ...response, data: { ...response.data, pathname: paths.shift()! } }),
+  })
+  assert.equal((await uploadImg(file, { request })).state, false)
+  assert.equal((await uploadImg(file, { request })).state, false)
+  assert.equal((await uploadImg(file, { request })).data?.id, 'test.png')
+})
+
 test('an explicit user retry is a separate visible attempt', async () => {
   let posts = 0
   const request: ImageUploadRequest = () => {

@@ -56,9 +56,8 @@ export function useImageAttachmentQueue(
   const createId = options.createId ?? defaultCreateId
 
   const attachments = ref<ImageAttachment[]>([])
-  const controllers = new Map<string, AbortController>()
   const preparedFiles = new Map<string, File>()
-  const tasks = new Map<string, Promise<void>>()
+  const tasks = new Map<string, { controller: AbortController, done: Promise<void> }>()
   let nextSelectionIndex = 0
 
   const canSelect = computed(() => attachments.value.length < IMAGE_UPLOAD_POLICY.MAX_COUNT)
@@ -75,20 +74,29 @@ export function useImageAttachmentQueue(
   function startTask(id: string): Promise<void> {
     const existing = tasks.get(id)
     if (existing)
-      return existing
+      return existing.done
 
-    const task = prepareAndUpload(id)
+    // Compression and metadata extraction cannot be aborted. Release existing
+    // waiters as soon as the attachment is removed, even during preparation.
+    const controller = new AbortController()
+    const { signal } = controller
+    const cancelled = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+    const done = Promise.race([prepareAndUpload(id, signal), cancelled])
       .catch(() => {
-        // prepareAndUpload converts visible failures into attachment state.
+        const item = attachments.value.find(attachment => attachment.id === id)
+        if (item && !signal.aborted) {
+          item.status = 'failed'
+          item.error = { code: 'upload-failed', fileName: item.file?.name || '' }
+        }
       })
       .finally(() => {
         tasks.delete(id)
       })
-    tasks.set(id, task)
-    return task
+    tasks.set(id, { controller, done })
+    return done
   }
 
-  async function prepareAndUpload(id: string): Promise<void> {
+  async function prepareAndUpload(id: string, signal: AbortSignal): Promise<void> {
     const initial = attachments.value.find(attachment => attachment.id === id)
     if (!initial?.file || !['processing', 'queued'].includes(initial.status))
       return
@@ -101,7 +109,7 @@ export function useImageAttachmentQueue(
       catch {
         uploadFile = initial.file
       }
-      if (!attachments.value.some(attachment => attachment.id === id))
+      if (signal.aborted)
         return
       preparedFiles.set(id, uploadFile)
     }
@@ -109,47 +117,26 @@ export function useImageAttachmentQueue(
     if (!initial.thumbHash) {
       try {
         const thumbHash = await prepare(uploadFile)
-        const current = attachments.value.find(attachment => attachment.id === id)
-        if (current && thumbHash)
-          current.thumbHash = thumbHash
+        if (!signal.aborted && thumbHash)
+          initial.thumbHash = thumbHash
       }
       catch {
         // Thumbhash metadata is optional; the selected file remains uploadable.
       }
     }
 
-    const item = attachments.value.find(attachment => attachment.id === id)
-    if (!item)
+    if (signal.aborted)
       return
 
-    const controller = new AbortController()
-    controllers.set(id, controller)
-    item.status = 'uploading'
-    item.error = undefined
-
-    try {
-      const result = await upload(uploadFile, { signal: controller.signal, originalFile: initial.file })
-      const current = attachments.value.find(attachment => attachment.id === id)
-      if (!current)
-        return
-      if (!result.state || !result.data)
-        throw new Error(result.message || 'Image upload failed.')
-      current.remote = result.data
-      current.status = 'uploaded'
-    }
-    catch {
-      const current = attachments.value.find(attachment => attachment.id === id)
-      if (!current)
-        return
-      current.status = 'failed'
-      current.error = {
-        code: 'upload-failed',
-        fileName: current.file?.name || '',
-      }
-    }
-    finally {
-      controllers.delete(id)
-    }
+    initial.status = 'uploading'
+    initial.error = undefined
+    const result = await upload(uploadFile, { signal, originalFile: initial.file })
+    if (signal.aborted)
+      return
+    if (!result.state || !result.data?.link)
+      throw new Error(result.message || 'Image upload failed.')
+    initial.remote = result.data
+    initial.status = 'uploaded'
   }
 
   async function addFiles(files: File[]): Promise<AddImageFilesResult> {
@@ -202,7 +189,7 @@ export function useImageAttachmentQueue(
     }
     // Files can be added while autosave is waiting for an earlier upload.
     while (tasks.size)
-      await Promise.all([...tasks.values()])
+      await Promise.all([...tasks.values()].map(task => task.done))
     const errors = attachments.value.flatMap(item => item.status === 'failed' && item.error ? [item.error] : [])
     return errors.length ? { ok: false, errors } : { ok: true }
   }
@@ -225,8 +212,7 @@ export function useImageAttachmentQueue(
     if (index < 0)
       return
     const [removed] = attachments.value.splice(index, 1)
-    controllers.get(id)?.abort()
-    controllers.delete(id)
+    tasks.get(id)?.controller.abort()
     preparedFiles.delete(id)
     if (removed.file)
       revokePreviewUrl(removed.previewUrl)
@@ -234,11 +220,10 @@ export function useImageAttachmentQueue(
 
   function reset(): void {
     for (const item of attachments.value) {
-      controllers.get(item.id)?.abort()
+      tasks.get(item.id)?.controller.abort()
       if (item.file)
         revokePreviewUrl(item.previewUrl)
     }
-    controllers.clear()
     preparedFiles.clear()
     attachments.value = []
     nextSelectionIndex = 0

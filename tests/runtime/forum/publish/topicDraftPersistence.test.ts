@@ -166,13 +166,29 @@ test('upload and storage failures retain drafts and do not report a saved baseli
   }
 })
 
+test('staying after the unload prompt lets the pending save include late images', async () => {
+  const fixture = setup()
+  try {
+    fixture.persistence.activate('BUG')
+    const pending = fixture.persistence.flush('BUG')
+    await Promise.resolve()
+    fixture.persistence.saveSnapshot('BUG', 'beforeunload')
+    assert.equal(fixture.persistence.states.get('BUG')?.status, 'saving')
+    fixture.images.value = [{ src: 'https://example.com/late.png', alt: 'late' }]
+    fixture.uploads.resolve({ ok: true })
+    assert.equal(await pending, true)
+    assert.deepEqual(fixture.writes.map(write => write.images), [[], fixture.images.value])
+  }
+  finally { fixture.scope.stop() }
+})
+
 test('page exit persists immediately and invalidates a waiting asynchronous save', async () => {
   const fixture = setup()
   try {
     const pending = fixture.persistence.flush('BUG')
     await Promise.resolve()
     fixture.drafts.set('BUG', 'last edit before exit')
-    fixture.persistence.saveSnapshot('BUG')
+    fixture.persistence.saveSnapshot('BUG', 'pagehide')
     fixture.uploads.resolve({ ok: true })
     assert.equal(await pending, false)
     assert.deepEqual(fixture.writes.map(write => write.text), ['last edit before exit'])

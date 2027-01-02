@@ -19,6 +19,7 @@ const { imageCount = 0, disabled } = defineProps<{
   submitting?: boolean
   submitDisabled?: boolean
   uploadDisabled?: boolean
+  uploadFailed?: boolean
   imageCount?: number
   status?: string
   mentionUsers: ForumAPI.User[]
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   'emoji': [emoji: EmojiItem]
   'mention': [user: ForumAPI.User]
   'upload': []
+  'show-failed': []
   'submit': []
   'tool-open': [tool: 'emoji' | 'mention']
   'tool-close': [restoreFocus?: boolean]
@@ -84,6 +86,21 @@ defineExpose({ close, open: toggle })
           <ForumEditorToolIcon tool="upload" />
           <span v-if="mobile && imageCount" class="text-xs text-muted-foreground tabular-nums">{{ imageCount }}/{{ IMAGE_UPLOAD_POLICY.MAX_COUNT }}</span>
         </Button>
+        <Button
+          v-if="mobile && uploadFailed"
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="text-[var(--vp-c-danger-1)] rounded-full hover:text-[var(--vp-c-danger-1)] hover:bg-transparent"
+          :aria-label="t('forum.publish.feedbackForm.uploadFailedShort')"
+          :disabled="disabled"
+          @pointerdown.prevent
+          @click="emit('show-failed')"
+        >
+          <span class="rounded-full bg-[var(--vp-c-danger-soft)] flex size-7 items-center justify-center" aria-hidden="true">
+            <span class="i-lucide-circle-alert size-4" />
+          </span>
+        </Button>
       </div>
       <Button v-if="features.includes('Submit')" type="button" :variant="mobile && (disabled || submitDisabled) ? 'outline' : 'default'" :size="mobile ? 'sm' : 'default'" :disabled="disabled || submitDisabled" class="editor-publish" :class="{ 'rounded-full': mobile, 'bg-transparent dark:bg-transparent shadow-none': mobile && (disabled || submitDisabled) }" @click="emit('submit')">
         <LoaderCircleIcon v-if="submitting" class="animate-spin" data-icon="inline-start" />
@@ -95,7 +112,7 @@ defineExpose({ close, open: toggle })
         <EmojiPickerPanel :open="true" compact :close-on-select="false" :record-count="7" :disabled="disabled" @select="emit('emoji', $event)" />
       </section>
     </Transition>
-    <p v-if="status" class="text-xs text-muted-foreground m-0" :class="{ 'sr-only': mobile }" role="status">
+    <p v-if="status" class="text-xs m-0" :class="[mobile && 'sr-only', uploadFailed ? 'text-[var(--vp-c-danger-1)]' : 'text-muted-foreground']" role="status">
       {{ status }}
     </p>
   </div>
