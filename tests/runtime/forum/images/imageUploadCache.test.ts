@@ -60,6 +60,26 @@ test('identity uses original bytes before lossy compression regardless of file m
   assert.equal(calls, 2)
 })
 
+test('a failed original file read does not block a prepared upload or bypass cancellation', async () => {
+  const originalFile = image('original.png')
+  const prepared = image('prepared.png', 'compressed')
+  const controller = new AbortController()
+  let calls = 0
+  const upload = createImageUploadCache(async (file) => {
+    calls++
+    assert.equal(file, prepared)
+    return response()
+  })
+  originalFile.arrayBuffer = async () => {
+    throw new DOMException('File unavailable', 'NotReadableError')
+  }
+  assert.deepEqual(await upload(prepared, { originalFile }), response())
+  const cancelled = upload(prepared, { originalFile, signal: controller.signal })
+  controller.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.equal(calls, 1)
+})
+
 test('network and business failures are not cached and explicit retries remain possible', async () => {
   let calls = 0
   const upload = createImageUploadCache(async () => {

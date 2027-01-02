@@ -9,6 +9,7 @@ export type ImageUploadRequest = (
   options: {
     body: FormData
     retry: number
+    timeout: number
     signal?: AbortSignal
   },
 ) => { json: () => Promise<INTER_KNOT.ImageResponse> }
@@ -33,6 +34,8 @@ export async function uploadImg(
       const data = await request('images/upload', {
         body: formData,
         retry: 0,
+        // Up to four 6 MiB attachments can share the same uplink.
+        timeout: 120_000,
         signal,
       }).json()
       return normalizeImage(data)

@@ -1,7 +1,8 @@
 import type { INTER_KNOT } from '../../../../src/forum/api/interknot.site/api.d.ts'
 import type { ImageUploadRequest } from '../../../../src/forum/api/interknot.site/upload.ts'
 import { strict as assert } from 'node:assert'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
+import { fetcher } from '../../../../src/forum/api/interknot.site/index.ts'
 import { uploadImg } from '../../../../src/forum/api/interknot.site/upload.ts'
 
 const response: INTER_KNOT.ImageResponse = {
@@ -16,6 +17,31 @@ const response: INTER_KNOT.ImageResponse = {
     customMetadata: {},
   },
 }
+
+test('a slow upload can finish after the normal API timeout', async () => {
+  const started = Promise.withResolvers<void>()
+  const client = fetcher.extend({
+    fetch: async () => {
+      started.resolve()
+      await new Promise(resolve => setTimeout(resolve, 15_000))
+      return Response.json(response)
+    },
+  })
+  vi.useFakeTimers()
+  try {
+    const result = uploadImg(new File(['slow'], 'slow.png', { type: 'image/png' }), {
+      request: (endpoint, options) => client.post(endpoint, options),
+    })
+    const [uploaded] = await Promise.all([
+      result,
+      started.promise.then(() => vi.advanceTimersByTimeAsync(15_000)),
+    ])
+    assert.equal(uploaded.state, true)
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
 
 test('one logical upload attempt sends one POST with automatic retries disabled', async () => {
   let posts = 0

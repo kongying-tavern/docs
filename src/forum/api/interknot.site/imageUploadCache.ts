@@ -64,7 +64,15 @@ export function createImageUploadCache(
     // An unavailable digest must not prevent an otherwise supported upload.
     if (!globalThis.crypto?.subtle)
       return upload(file, options)
-    const digest = await crypto.subtle.digest('SHA-256', await original.arrayBuffer())
+    let digest: ArrayBuffer
+    try {
+      digest = await crypto.subtle.digest('SHA-256', await original.arrayBuffer())
+    }
+    catch {
+      // The prepared file can still be readable after losing access to the original.
+      options.signal?.throwIfAborted()
+      return upload(file, options)
+    }
     options.signal?.throwIfAborted()
     const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
     const cached = completed.get(key)
